@@ -1,26 +1,11 @@
-import { schema, table, t } from 'spacetimedb/server';
+import spacetimedb from './schema';
+import { t } from 'spacetimedb/server';
 
-const spacetimedb = schema({
-  person: table(
-    { public: true },
-    {
-      name: t.string(),
-    }
-  ),
-});
 export default spacetimedb;
 
-export const init = spacetimedb.init(_ctx => {
-  // Called when the module is initially published
-});
-
-export const onConnect = spacetimedb.clientConnected(_ctx => {
-  // Called every time a new client connects
-});
-
-export const onDisconnect = spacetimedb.clientDisconnected(_ctx => {
-  // Called every time a client disconnects
-});
+export const init = spacetimedb.init((_ctx) => {});
+export const onConnect = spacetimedb.clientConnected((_ctx) => {});
+export const onDisconnect = spacetimedb.clientDisconnected((_ctx) => {});
 
 export const add = spacetimedb.reducer(
   { name: t.string() },
@@ -29,7 +14,7 @@ export const add = spacetimedb.reducer(
   }
 );
 
-export const sayHello = spacetimedb.reducer(ctx => {
+export const sayHello = spacetimedb.reducer((ctx) => {
   for (const person of ctx.db.person.iter()) {
     console.info(`Hello, ${person.name}!`);
   }
