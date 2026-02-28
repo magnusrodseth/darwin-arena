@@ -38,6 +38,7 @@ const onConnect = (conn: DbConnection, identity: Identity, token: string) => {
   );
   spacetimeDBQueryClient.setConnection(conn);
 
+  // Subscribe to regular tables (populate local cache)
   conn
     .subscriptionBuilder()
     .onApplied(() => console.log('Subscription active'))
@@ -49,7 +50,40 @@ const onConnect = (conn: DbConnection, identity: Identity, token: string) => {
       'SELECT * FROM continent',
       'SELECT * FROM dead_agent',
       'SELECT * FROM gift_log',
+      'SELECT * FROM global_stats',
     ]);
+
+  // Subscribe to event tables (received via onInsert only — never populate cache)
+  conn
+    .subscriptionBuilder()
+    .subscribe([
+      'SELECT * FROM signal',
+      'SELECT * FROM combat_event',
+      'SELECT * FROM death_event',
+      'SELECT * FROM birth_event',
+      'SELECT * FROM world_change_event',
+      'SELECT * FROM cycle_event',
+    ]);
+
+  // Register onInsert handlers for event tables
+  conn.db.signal.onInsert((_ctx, signal) => {
+    console.log(`[Signal] ${signal.message} (radius: ${signal.radius})`);
+  });
+  conn.db.combatEvent.onInsert((_ctx, event) => {
+    console.log(`[Combat] ${event.attackerName} hit ${event.defenderName} for ${event.damage}`);
+  });
+  conn.db.deathEvent.onInsert((_ctx, event) => {
+    console.log(`[Death] ${event.agentName} died: ${event.causeOfDeath}`);
+  });
+  conn.db.birthEvent.onInsert((_ctx, event) => {
+    console.log(`[Birth] ${event.offspringName} born (Gen ${event.generation})`);
+  });
+  conn.db.worldChangeEvent.onInsert((_ctx, event) => {
+    console.log(`[World] ${event.message}`);
+  });
+  conn.db.cycleEvent.onInsert((_ctx, event) => {
+    console.log(`[Cycle] ${event.message}`);
+  });
 };
 
 const onDisconnect = () => {
