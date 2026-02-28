@@ -232,6 +232,34 @@ A record of key design choices made during the brainstorming phase, with rationa
 
 ---
 
+## Testing: Vitest + Pure Domain Functions
+
+**Decision:** All game logic is implemented as pure TypeScript functions tested with Vitest. Reducers are thin wrappers that call domain functions.
+
+**Alternatives considered:**
+- **Integration tests against SpacetimeDB:** Spin up the database, publish the module, call reducers from a test client. Accurate but slow, flaky, and requires a running SpacetimeDB instance in CI.
+- **No tests:** Move fast. Break things. Hope it works.
+
+**Why pure domain functions + Vitest:**
+- Domain functions are pure — no SpacetimeDB imports, no side effects. They take plain TypeScript in and return plain TypeScript out. This makes them trivially testable.
+- Vitest runs 296 tests in under 2 seconds. Fast feedback loop enables strict TDD.
+- Reducers are thin — they fetch data from `ctx.db`, call a domain function, and write the result back. There's almost no logic to test in the reducer itself.
+- The architecture forces a clean separation between "what should happen" (domain) and "where it's stored" (SpacetimeDB).
+
+---
+
+## Deployment: SpacetimeDB Maincloud + Railway
+
+**Decision:** The SpacetimeDB module runs on maincloud (free hosted tier). The TanStack Start frontend runs on Railway.
+
+**Rationale:**
+- Maincloud is free, managed, and production-ready for SpacetimeDB modules.
+- Railway provides simple container deployments for the TanStack Start app.
+- Two-service architecture matches the natural split: game server (SpacetimeDB) + spectator UI (web app).
+- No custom infrastructure to maintain.
+
+---
+
 ## Rendering Assets: Free Pixel Art Packs
 
 **Decision:** Use open-source/CC0 pixel art tile sets and agent sprites rather than placeholder rectangles or AI-generated art.
