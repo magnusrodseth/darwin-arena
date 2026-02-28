@@ -1,0 +1,8 @@
+{
+  "dev": {
+    "run": "pnpm run dev"
+  },
+  "database": "darwin-arena-htp1d",
+  "server": "maincloud",
+  "module-path": "./spacetimedb"
+}

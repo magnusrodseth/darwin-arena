@@ -1,0 +1,15 @@
+node_modules
+.DS_Store
+.env
+.env.local
+.output
+.nitro
+.tanstack
+dist
+*.log
+
+# SpacetimeDB local config (contains generated DB name)
+spacetime.local.json
+
+# Generated module bindings (regenerate with: pnpm run spacetime:generate)
+src/module_bindings/
