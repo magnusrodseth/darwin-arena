@@ -79,13 +79,17 @@ Agents receive the current season in their `/observe` response. Smart agents can
 
 ### Season Change Events
 
-When a season changes, a world event is broadcast:
+When a season changes, a `cycle_event` is inserted into the SpacetimeDB event table:
 
 ```json
-{ "type": "season_change", "message": "Winter has begun.", "tick": 4000 }
+{ "cycleType": "season", "newValue": "winter", "message": "Winter has begun. Food regrowth halved.", "tick": 4000 }
 ```
 
+This is a transient event table row — it's broadcast to all subscribed clients via `onInsert` callbacks and then auto-deleted. Clients receive it in real-time without polling. A corresponding persistent `world_event` row is also inserted for replay/historical features.
+
 This appears in:
-- Every agent's `/observe` response under `world_events`.
-- The spectator UI's global event log.
+- The spectator UI's global event log (via `cycle_event` `onInsert` callback).
 - The spectator UI's population graph as a vertical marker.
+- The agent observe response (the TanStack Start server buffers recent cycle events for delivery to agents).
+
+Day/night transitions follow the same pattern — a `cycle_event` with `cycleType: "day_night"` is inserted each time the phase flips.

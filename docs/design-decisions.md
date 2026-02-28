@@ -209,6 +209,29 @@ A record of key design choices made during the brainstorming phase, with rationa
 
 ---
 
+## Event Tables for Transient Notifications
+
+**Decision:** Use SpacetimeDB event tables (`event: true`) for combat hits, deaths, births, signals, world changes, day/night and season transitions, and tip notifications. Keep the persistent `world_event` table for replay/historical queries.
+
+**Alternatives considered:**
+- **Regular tables with scheduled cleanup:** The original signal design — insert rows, delete after N ticks. Works but adds cleanup logic to every tick, grows the table between cleanups, and requires clients to diff between snapshots to detect what happened.
+- **All persistent:** Store everything in `world_event` and let clients subscribe. Works but the table grows unboundedly, and most of this data (individual combat hits, every signal message) has no long-term value.
+- **Client-side inference:** Clients diff the `agent` table between ticks to detect deaths, health changes, etc. Fragile, loses information (which agent attacked which), and pushes game logic into the client.
+
+**Why event tables:**
+- Rows are broadcast to subscribers and auto-deleted — no manual cleanup, no unbounded growth.
+- Clients receive rich, structured event data via `onInsert` callbacks (attacker name, damage dealt, cause of death) that would be impossible to infer from table diffs.
+- Separates the notification layer (transient, event tables) from the archive layer (persistent, `world_event`), keeping each simple.
+- Reduces tick reducer complexity — no more "delete signals older than 10 ticks" step.
+- The persistent `world_event` table remains for features that need history: time-lapse replay, agent profiles, historical leaderboards.
+
+**What is NOT an event table:**
+- Anything agents need to query historically (e.g., "who attacked me in the last 10 ticks" for agent memory — that would need a regular table with scheduled cleanup).
+- `world_event` — needed for replays and time-lapse features.
+- `dead_agent` — permanent record for leaderboards and lineage.
+
+---
+
 ## Rendering Assets: Free Pixel Art Packs
 
 **Decision:** Use open-source/CC0 pixel art tile sets and agent sprites rather than placeholder rectangles or AI-generated art.

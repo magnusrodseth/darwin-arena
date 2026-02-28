@@ -270,14 +270,15 @@ Every habitable tile in the world. The table grows when land expands and shrinks
 | `originX` | `t.i32()` | Seed point center X. |
 | `originY` | `t.i32()` | Seed point center Y. |
 
-### `signal` — Transient Messages
+### `signal` — Transient Messages (Event Table)
 
-Short-lived signal messages for delivery and spectator display. Cleaned up after 10 ticks.
+Signal messages broadcast to nearby agents and spectators. Defined as an **event table** (`event: true`) — rows exist only for the duration of the transaction that inserts them, then are automatically deleted by SpacetimeDB. Subscribed clients receive the insert via `onInsert` callbacks. No manual cleanup needed.
 
 | Column | SpacetimeDB Type | Description |
 |--------|-----------------|-------------|
 | `id` | `t.u64().primaryKey().autoInc()` | Signal ID. |
 | `senderId` | `t.u64()` | Agent who sent the signal. |
+| `senderName` | `t.string()` | Agent's name at send time (for display). |
 | `senderCharisma` | `t.i32()` | Snapshot of sender's Charisma at send time. |
 | `message` | `t.string()` | Signal content (max 64 chars, validated in reducer). |
 | `x` | `t.i32()` | Sender's X position when sent. |
@@ -285,14 +286,18 @@ Short-lived signal messages for delivery and spectator display. Cleaned up after
 | `radius` | `t.i32()` | Broadcast radius (1 to sender's Vision stat). |
 | `tick` | `t.u64()` | Tick when the signal was sent. |
 
-**Indexes:**
-- `signal_tick` on `tick` — cleanup old signals, filter by recency.
+**Event table behavior:**
+- Rows are inserted during tick resolution and immediately deleted after the transaction commits.
+- Clients receive signals via `onInsert` — no `onDelete`/`onUpdate` callbacks exist.
+- The client-side cache is always empty (`count()` returns 0, `iter()` yields nothing).
+- The spectator frontend buffers the last N signals client-side for the chat stream display.
+- The agent observe endpoint (TanStack Start) forwards signals to requesting agents within range.
 
-**Lifecycle:** The tick reducer deletes all signals where `tick < currentTick - 10`.
+**Why event table instead of regular table:** Signals are inherently transient — agents need them for one tick, spectators display them as a live feed. The old design required a cleanup step in the tick reducer to delete signals older than 10 ticks. With event tables, SpacetimeDB handles cleanup automatically, reducing tick reducer complexity and keeping the table at zero rows between transactions.
 
-### `world_event` — Notable Events
+### `world_event` — Notable Events (Persistent)
 
-Persistent log for spectator display, replays, and historical record.
+Persistent log for replays, historical record, and time-lapse features. Unlike event tables, these rows are stored indefinitely because they support replay, time-lapse, and historical leaderboard features.
 
 | Column | SpacetimeDB Type | Description |
 |--------|-----------------|-------------|
@@ -310,6 +315,8 @@ Persistent log for spectator display, replays, and historical record.
 
 **Design note:** The original design had `agent_ids: Vec<Identity>`, but storing arrays in SpacetimeDB columns prevents indexing. Two optional agent ID columns cover all current event types (kills = 2 agents, births = 2 parents + 1 offspring via `message`).
 
+**Why not an event table?** World events are needed for time-lapse replay, historical queries, and agent profile pages. They must persist indefinitely. The real-time notification aspect is handled by the separate event tables below — the `world_event` table is the durable archive.
+
 ### `gift_log` — Gift Relationships
 
 Tracks unique gift pairs for the "network size" leaderboard.
@@ -326,6 +333,152 @@ Tracks unique gift pairs for the "network size" leaderboard.
 - `gift_log_giver_id` on `giverId` — network size queries (count unique receivers per giver).
 
 **Uniqueness:** The original design used a composite PK of `(giverId, receiverId)`, but SpacetimeDB TS only supports single-column primary keys. The reducer must check for an existing pair before inserting (find by `giverId` index, filter by `receiverId`).
+
+---
+
+## Event Tables
+
+SpacetimeDB **event tables** are tables with `event: true` set in their options. Rows inserted into event tables are broadcast to subscribed clients and then immediately deleted — they exist only for the duration of the transaction. This makes them ideal for transient notifications that clients need to see in real-time but that don't need permanent storage.
+
+**Key properties:**
+- Rows are inserted normally during reducer execution and behave like regular table rows within the transaction.
+- After the transaction commits, rows are broadcast to subscribers and then deleted.
+- Clients receive events via `onInsert` callbacks only — no `onDelete` or `onUpdate` callbacks exist.
+- The client-side cache is always empty between transactions.
+- Primary keys and unique constraints apply within a single transaction only.
+- Event tables cannot be used as lookup tables in subscription joins.
+- Event tables cannot be accessed within view functions.
+
+**Client-side pattern:**
+```typescript
+// Event table rows never populate the cache — use onInsert callbacks
+conn.db.combatEvent.onInsert((ctx, event) => {
+  // Buffer locally for display, trigger animations, etc.
+  addToFeed(event);
+});
+```
+
+**Schema definition pattern:**
+```typescript
+export const CombatEvent = table({
+  name: 'combat_event',
+  public: true,
+  event: true,  // ← This makes it an event table
+}, {
+  id: t.u64().primaryKey().autoInc(),
+  // ... columns
+});
+```
+
+### `combat_event` — Attack/Damage Notifications (Event Table)
+
+Fired during attack resolution. Spectators use this for floating damage numbers, hit animations, and the combat feed. Agents don't need historical combat data — the damage is already applied to health.
+
+| Column | SpacetimeDB Type | Description |
+|--------|-----------------|-------------|
+| `id` | `t.u64().primaryKey().autoInc()` | Event ID (unique within transaction). |
+| `tick` | `t.u64()` | Tick when the attack occurred. |
+| `attackerId` | `t.u64()` | Agent who attacked. |
+| `attackerName` | `t.string()` | Attacker's name (for display). |
+| `defenderId` | `t.u64()` | Agent who was hit. |
+| `defenderName` | `t.string()` | Defender's name (for display). |
+| `damage` | `t.i32()` | Damage dealt. |
+| `defenderHealthAfter` | `t.i32()` | Defender's health after damage (for health bar display). |
+| `x` | `t.i32()` | Location X where the attack happened. |
+| `y` | `t.i32()` | Location Y where the attack happened. |
+
+### `death_event` — Agent Death Notifications (Event Table)
+
+Fired when an agent dies. Spectators use this for the death feed, death animations, and "agent X died" toasts. The permanent record is in `dead_agent` — this is just the real-time notification.
+
+| Column | SpacetimeDB Type | Description |
+|--------|-----------------|-------------|
+| `id` | `t.u64().primaryKey().autoInc()` | Event ID. |
+| `tick` | `t.u64()` | Tick of death. |
+| `agentId` | `t.u64()` | Agent who died. |
+| `agentName` | `t.string()` | Dead agent's name (for display). |
+| `causeOfDeath` | `t.string()` | `"starvation"`, `"killed_by:123"`, `"world_contraction"`. |
+| `killerId` | `t.u64().optional()` | Killer's agent ID (null if starvation/contraction). |
+| `killerName` | `t.string().optional()` | Killer's name (for display). |
+| `x` | `t.i32()` | Death location X. |
+| `y` | `t.i32()` | Death location Y. |
+| `carrionDropped` | `t.i32()` | Carrion energy placed on the tile. |
+
+### `birth_event` — Offspring Spawned Notifications (Event Table)
+
+Fired when breeding succeeds and an offspring spawns. Spectators use this for the birth feed and dynasty tracking animations.
+
+| Column | SpacetimeDB Type | Description |
+|--------|-----------------|-------------|
+| `id` | `t.u64().primaryKey().autoInc()` | Event ID. |
+| `tick` | `t.u64()` | Tick of birth. |
+| `offspringId` | `t.u64()` | New agent's ID. |
+| `offspringName` | `t.string()` | New agent's name. |
+| `parentAId` | `t.u64()` | First parent's agent ID. |
+| `parentAName` | `t.string()` | First parent's name. |
+| `parentBId` | `t.u64()` | Second parent's agent ID. |
+| `parentBName` | `t.string()` | Second parent's name. |
+| `generation` | `t.u32()` | Offspring's generation number. |
+| `x` | `t.i32()` | Spawn location X. |
+| `y` | `t.i32()` | Spawn location Y. |
+
+### `world_change_event` — World Expansion/Contraction Notifications (Event Table)
+
+Fired when the world grows or shrinks. Spectators use this for "new land emerged" / "shores flooding" announcements and map change animations.
+
+| Column | SpacetimeDB Type | Description |
+|--------|-----------------|-------------|
+| `id` | `t.u64().primaryKey().autoInc()` | Event ID. |
+| `tick` | `t.u64()` | Tick of the change. |
+| `changeType` | `t.string()` | `"land_growth"`, `"island_emerge"`, `"flooding"`, `"continent_merge"`. |
+| `continentId` | `t.u64()` | Affected continent. |
+| `continentName` | `t.string()` | Continent name (for display). |
+| `tilesAdded` | `t.u32()` | Number of tiles added (0 for contraction). |
+| `tilesRemoved` | `t.u32()` | Number of tiles removed (0 for expansion). |
+| `message` | `t.string()` | Human-readable description ("New land has emerged southeast of Coral Ridge!"). |
+
+### `cycle_event` — Day/Night and Season Transitions (Event Table)
+
+Fired when the day/night cycle flips or a season changes. Spectators use this for environmental transition overlays and the event feed.
+
+| Column | SpacetimeDB Type | Description |
+|--------|-----------------|-------------|
+| `id` | `t.u64().primaryKey().autoInc()` | Event ID. |
+| `tick` | `t.u64()` | Tick of the transition. |
+| `cycleType` | `t.string()` | `"day_night"` or `"season"`. |
+| `newValue` | `t.string()` | `"day"`, `"night"`, `"spring"`, `"summer"`, `"autumn"`, `"winter"`. |
+| `message` | `t.string()` | Human-readable ("Night has fallen.", "Winter has begun. Food regrowth halved."). |
+
+### `tip_event` — Spectator Tip Notifications (Event Table)
+
+Fired when a spectator tips an agent. Powers the live "tip feed" in the spectator UI. The financial record is in the `tip` table (Phase 2) — this is the real-time notification.
+
+| Column | SpacetimeDB Type | Description |
+|--------|-----------------|-------------|
+| `id` | `t.u64().primaryKey().autoInc()` | Event ID. |
+| `tick` | `t.u64()` | Tick when the tip was processed. |
+| `agentId` | `t.u64()` | Agent who received the tip. |
+| `agentName` | `t.string()` | Recipient agent's name. |
+| `energyGranted` | `t.i32()` | Energy added to the agent. |
+| `message` | `t.string()` | Display message ("A spectator tipped Alpha-7 10 energy!"). |
+
+### Event Tables vs. `world_event` — When to Use Which
+
+| Use Case | Table | Why |
+|----------|-------|-----|
+| Real-time combat feed, floating damage numbers | `combat_event` | Transient — no need to store every hit forever |
+| "Agent X died" toast notification | `death_event` | Transient notification; permanent record in `dead_agent` |
+| "Offspring spawned" notification | `birth_event` | Transient notification; permanent record in `agent` table |
+| "Agent X sent a signal" chat feed | `signal` | Transient; spectator buffers client-side |
+| "New land emerged!" announcement | `world_change_event` | One-time broadcast; tile changes are in `tile` table |
+| "Winter has begun" announcement | `cycle_event` | One-time broadcast; state is in `world_state` |
+| "Spectator tipped Agent X" | `tip_event` | Fun live feed; financial record in `tip` table |
+| Time-lapse replay data | `world_event` | **Persistent** — needed for historical queries |
+| Agent profile "cause of death" | `dead_agent` | **Persistent** — permanent record |
+| Historical kill leaderboard | `dead_agent` | **Persistent** — query by kills index |
+| Agent memory of recent combat | Regular table | If agents need to query "who attacked me recently", use a regular table with scheduled cleanup |
+
+---
 
 ### `tick_schedule` — Scheduled Tick Trigger
 
@@ -440,11 +593,13 @@ export const tick_update = spacetimedb.reducer(
     // === Action Resolution (order matters) ===
     3. Resolve all Move actions (simultaneous — multiple agents can share a tile)
     4. Resolve all Attack actions (simultaneous — mutual attacks both deal damage)
+       → Insert combat_event rows for each attack (event table — auto-deleted after tx)
     5. Resolve all Forage actions (split food on contention, check carrion first)
     6. Resolve all Rest actions (cave bonus: 5 energy → 6 health instead of 3)
-    7. Resolve all Signal actions (insert into signal table)
+    7. Resolve all Signal actions (insert into signal event table — auto-deleted after tx)
     8. Resolve all Gift actions (transfer energy, update gift_log)
     9. Resolve all Breed actions (check mutual targeting, spawn offspring)
+       → Insert birth_event rows for each birth (event table — auto-deleted after tx)
 
     // === Physics ===
     10. Apply passive energy decay: -1 energy per agent per tick
@@ -457,20 +612,24 @@ export const tick_update = spacetimedb.reducer(
         - Calculate and place carrion on death tile
         - Move row from agent → dead_agent
         - Update denormalized counts
+        - Insert death_event rows (event table — auto-deleted after tx)
 
     // === World Cycle ===
     15. Update day/night: flip every 100 ticks
+        → Insert cycle_event if phase changed (event table)
     16. Update season: advance every 1000 ticks
+        → Insert cycle_event if season changed (event table)
     17. Every 100 ticks: run density check
         - If density > 0.02: expand (80% grow coastline, 20% emerge new island)
+          → Insert world_change_event (event table)
         - If density < 0.005: contract (erode newest coastal tiles)
+          → Insert world_change_event (event table)
     18. Update shallow water (landmasses within 10 tiles of each other)
 
-    // === Cleanup ===
-    19. Delete signals older than 10 ticks
-    20. Generate world_events for notable occurrences
-    21. Increment currentTick
-    22. Save updated rngSeed to world_state
+    // === Finalize ===
+    19. Insert world_event rows for notable occurrences (persistent — for replay/history)
+    20. Increment currentTick
+    21. Save updated rngSeed to world_state
 
     // === Re-schedule ===
     23. Insert new tick_schedule row for 5 seconds from now
@@ -622,7 +781,7 @@ export const my_agents = spacetimedb.view(
 
 The `/api/observe/:agentId` endpoint is **not** a SpacetimeDB view. It's computed by the TanStack Start server from its local SpacetimeDB subscription cache:
 
-1. The server maintains a persistent SpacetimeDB connection subscribing to `agent`, `tile`, `signal`, `world_state` tables (singleton in `src/lib/spacetimedb.ts`).
+1. The server maintains a persistent SpacetimeDB connection subscribing to `agent`, `tile`, `signal`, `world_state`, and event tables (singleton in `src/lib/spacetimedb.ts`). Event table data is received via `onInsert` callbacks and buffered as needed for agent observe responses.
 2. On `GET /api/observe/:agentId`:
    - Validate API key via middleware
    - Look up agent from local subscription cache
@@ -637,6 +796,8 @@ This avoids creating expensive per-agent views in SpacetimeDB. The server alread
 
 ## Table Summary
 
+### Regular Tables
+
 | # | Table | Purpose | Rows at Scale | Lifecycle |
 |---|-------|---------|---------------|-----------|
 | 1 | `world_state` | Global singleton | 1 | Permanent |
@@ -644,13 +805,24 @@ This avoids creating expensive per-agent views in SpacetimeDB. The server alread
 | 3 | `dead_agent` | Historical records | Grows indefinitely | Permanent |
 | 4 | `tile` | World grid | 10,000–4,000,000 | Inserted on growth, deleted on contraction |
 | 5 | `continent` | Landmass metadata | 3–20 | Inserted on emerge, updated on grow/shrink |
-| 6 | `signal` | Transient messages | ~hundreds | Deleted after 10 ticks |
-| 7 | `world_event` | Notable events | Grows indefinitely | Permanent (may archive later) |
-| 8 | `gift_log` | Gift relationships | Grows with gameplay | Permanent |
-| 9 | `tick_schedule` | Tick trigger | 1 | Auto-deleted + re-inserted each tick |
-| 10 | `account` | (Phase 2) Stripe mapping | Per operator | Permanent |
-| 11 | `purchase` | (Phase 2) Bought items | Per purchase | Permanent |
-| 12 | `tip` | (Phase 2) Spectator tips | Per tip | Permanent |
+| 6 | `world_event` | Notable events (persistent) | Grows indefinitely | Permanent (may archive later) |
+| 7 | `gift_log` | Gift relationships | Grows with gameplay | Permanent |
+| 8 | `tick_schedule` | Tick trigger | 1 | Auto-deleted + re-inserted each tick |
+| 9 | `account` | (Phase 2) Stripe mapping | Per operator | Permanent |
+| 10 | `purchase` | (Phase 2) Bought items | Per purchase | Permanent |
+| 11 | `tip` | (Phase 2) Spectator tips | Per tip | Permanent |
+
+### Event Tables (Transient — auto-deleted after transaction)
+
+| # | Table | Purpose | Client Usage |
+|---|-------|---------|-------------|
+| 12 | `signal` | Agent signal messages | `onInsert` → chat stream, agent observe |
+| 13 | `combat_event` | Attack/damage notifications | `onInsert` → floating damage, combat feed |
+| 14 | `death_event` | Agent death notifications | `onInsert` → death toast, death animation |
+| 15 | `birth_event` | Offspring spawn notifications | `onInsert` → birth feed, dynasty tracking |
+| 16 | `world_change_event` | World expansion/contraction | `onInsert` → map change animation, announcement |
+| 17 | `cycle_event` | Day/night and season transitions | `onInsert` → environment overlay, event feed |
+| 18 | `tip_event` | (Phase 2) Spectator tip notifications | `onInsert` → tip feed |
 
 ---
 
@@ -658,8 +830,9 @@ This avoids creating expensive per-agent views in SpacetimeDB. The server alread
 
 - **`agent`:** Rows exist only while alive. On death, the row is deleted and a copy (with death metadata) is inserted into `dead_agent`. The `dead_agent` table preserves the original `id` for lineage tree lookups.
 - **`tile`:** Rows are inserted when land grows (world expansion), updated when biome or food state changes, deleted when land floods (world contraction). Water = absence of row.
-- **`signal`:** Transient. Rows are deleted after 10 ticks by the tick reducer. This keeps the table small and prevents unbounded growth.
-- **`world_event`:** Rows persist indefinitely for historical replay and spectator time-lapse features. May be archived or compressed in a future optimization pass.
+- **`signal` (event table):** Rows are inserted during tick resolution and automatically deleted after the transaction commits. Clients receive signals via `onInsert` callbacks. The spectator frontend buffers recent signals client-side for display. No manual cleanup needed.
+- **`combat_event`, `death_event`, `birth_event`, `world_change_event`, `cycle_event`, `tip_event` (event tables):** Same lifecycle as `signal` — inserted during reducer execution, broadcast to subscribers, auto-deleted. These replace the need for clients to poll or diff regular tables to detect what happened during a tick.
+- **`world_event`:** Rows persist indefinitely for historical replay and spectator time-lapse features. This is the durable archive — event tables handle the real-time notification layer. May be archived or compressed in a future optimization pass.
 - **`gift_log`:** Rows persist indefinitely for the "network size" leaderboard.
 - **`tick_schedule`:** Always exactly 1 row. Auto-deleted when the scheduled reducer fires, then a new row is inserted for the next tick.
 - **Carrion:** Stored as `tile.carrionEnergy`. Set on agent death, consumed on forage, reset to 0 after consumption. Not a separate table.

@@ -282,15 +282,23 @@ pixi-viewport
 
 Replace the placeholder `person` table with ALL game tables:
 
+**Regular tables:**
 1. **`world_state`** — global singleton (id=0)
 2. **`agent`** — living agents (with chunk columns, indexes)
 3. **`dead_agent`** — historical records
 4. **`tile`** — world grid (with chunk columns, indexes)
 5. **`continent`** — landmass metadata
-6. **`signal`** — transient messages
-7. **`world_event`** — notable events
-8. **`gift_log`** — gift relationships
-9. **`tick_schedule`** — scheduled tick trigger
+6. **`world_event`** — notable events (persistent for replay/history)
+7. **`gift_log`** — gift relationships
+8. **`tick_schedule`** — scheduled tick trigger
+
+**Event tables** (`event: true` — rows auto-deleted after transaction, broadcast via `onInsert`):
+9. **`signal`** — agent signal messages (replaces the old regular table design)
+10. **`combat_event`** — attack/damage notifications for spectator combat feed
+11. **`death_event`** — agent death notifications
+12. **`birth_event`** — offspring spawn notifications
+13. **`world_change_event`** — world expansion/contraction notifications
+14. **`cycle_event`** — day/night and season transition notifications
 
 Follow the exact column specifications from `docs/spacetimedb-schema.md`.
 
@@ -303,19 +311,28 @@ Follow the exact column specifications from `docs/spacetimedb-schema.md`.
 - `t.identity()` for controllerId
 - `.optional()` for nullable fields
 - Don't add explicit indexes on primaryKey or unique columns (auto-created)
+- Event tables use `event: true` in OPTIONS — rows are auto-deleted after tx commit
+- Event tables cannot be used in subscription joins or view functions
 
 **Schema export at the end:**
 ```typescript
 const spacetimedb = schema({
+  // Regular tables
   worldState,
   agent,
   deadAgent,
   tile,
   continent,
-  signal,
   worldEvent,
   giftLog,
   tickSchedule,
+  // Event tables (transient — auto-deleted after transaction commit)
+  signal,        // event: true
+  combatEvent,   // event: true
+  deathEvent,    // event: true
+  birthEvent,    // event: true
+  worldChangeEvent, // event: true
+  cycleEvent,    // event: true
 });
 export default spacetimedb;
 ```
@@ -864,11 +881,13 @@ export const tick_update = spacetimedb.reducer(
     // === Action Resolution ===
     // 4. Resolve Move actions (update positions, chunks)
     // 5. Resolve Attack actions (apply damage simultaneously)
+    //    → Insert combat_event rows (event table — auto-deleted after tx)
     // 6. Resolve Forage actions (check carrion first, split food)
     // 7. Resolve Rest actions (cave bonus)
-    // 8. Resolve Signal actions (insert signal rows)
+    // 8. Resolve Signal actions (insert into signal event table — auto-deleted after tx)
     // 9. Resolve Gift actions (transfer energy, update gift_log)
     // 10. Resolve Breed actions (mutual check, spawn offspring)
+    //     → Insert birth_event rows (event table — auto-deleted after tx)
 
     // === Physics ===
     // 11. Apply passive energy decay: -1 for all agents
@@ -881,14 +900,18 @@ export const tick_update = spacetimedb.reducer(
     //     - Calculate and place carrion
     //     - Move row from agent → dead_agent
     //     - Update counts
+    //     - Insert death_event rows (event table — auto-deleted after tx)
 
     // === World Cycle ===
     // 16. Update dayNight (flip every 100 ticks)
+    //     → Insert cycle_event if changed (event table)
     // 17. Update season (advance every 1000 ticks)
+    //     → Insert cycle_event if changed (event table)
     // 18. Every 100 ticks: density check → expand or contract
+    //     → Insert world_change_event (event table)
 
-    // === Cleanup ===
-    // 19. Delete signals older than 10 ticks
+    // === Finalize ===
+    // 19. Insert world_event rows for notable occurrences (persistent — for replay/history)
     // 20. Clear all pendingAction fields
     // 21. Increment currentTick
     // 22. Save rngSeed
@@ -993,13 +1016,30 @@ Add a navigation header with links to all routes. Keep the dark theme. Add the a
   conn.subscriptionBuilder()
     .onApplied(() => console.log('Subscription active'))
     .subscribe([
+      // Regular tables (populate local cache)
       'SELECT * FROM agent',
       'SELECT * FROM tile',
       'SELECT * FROM world_state',
-      'SELECT * FROM signal',
       'SELECT * FROM world_event',
       'SELECT * FROM continent',
+      // Event tables (received via onInsert callbacks only — never populate cache)
+      'SELECT * FROM signal',
+      'SELECT * FROM combat_event',
+      'SELECT * FROM death_event',
+      'SELECT * FROM birth_event',
+      'SELECT * FROM world_change_event',
+      'SELECT * FROM cycle_event',
     ]);
+  ```
+- Register `onInsert` handlers for event tables:
+  ```typescript
+  // Event tables never populate the cache — use onInsert callbacks
+  conn.db.signal.onInsert((ctx, signal) => { /* buffer for chat stream */ });
+  conn.db.combatEvent.onInsert((ctx, event) => { /* floating damage, combat feed */ });
+  conn.db.deathEvent.onInsert((ctx, event) => { /* death toast, death animation */ });
+  conn.db.birthEvent.onInsert((ctx, event) => { /* birth feed, dynasty tracking */ });
+  conn.db.worldChangeEvent.onInsert((ctx, event) => { /* map change announcement */ });
+  conn.db.cycleEvent.onInsert((ctx, event) => { /* season/day-night announcement */ });
   ```
 
 **Verification:** `pnpm build` succeeds. All routes render their placeholder content. Navigation works.
@@ -1078,11 +1118,15 @@ Add a navigation header with links to all routes. Keep the dark theme. Add the a
 
 ### Step 7.7: Visual effects
 
-- Signal speech bubbles (text above agent when signal sent)
-- Day/night overlay (darken the canvas during night)
-- Season tinting (green-lush in summer, blue-cold in winter)
-- Death effect (brief flash when agent dies)
-- Food tile glow (pulsing green when food available)
+Visual effects are triggered by event table `onInsert` callbacks — not by diffing regular table state:
+
+- Signal speech bubbles (triggered by `signal` event table `onInsert`)
+- Floating damage numbers (triggered by `combat_event` event table `onInsert`)
+- Death effect — brief flash when agent dies (triggered by `death_event` `onInsert`)
+- Birth sparkle — effect at offspring spawn location (triggered by `birth_event` `onInsert`)
+- Day/night overlay — darken the canvas during night (triggered by `cycle_event` `onInsert`, also from `world_state.dayNight`)
+- Season tinting — green-lush in summer, blue-cold in winter (triggered by `cycle_event` `onInsert`, also from `world_state.season`)
+- Food tile glow (pulsing green when food available — from regular `tile` table state)
 
 ### Step 7.8: Wire into /watch route
 
@@ -1102,18 +1146,22 @@ Mount the PixiCanvas component. Subscribe to SpacetimeDB tables. Pass tile and a
 
 **File:** `src/components/spectator/EventLog.tsx`
 
-- Subscribe to `world_event` table
+- Register `onInsert` handlers for event tables (`death_event`, `birth_event`, `combat_event`, `world_change_event`, `cycle_event`, `tip_event`)
+- Buffer the last N events client-side in a React state array (event table rows don't persist in the SpacetimeDB cache)
+- Also subscribe to `world_event` table for persistent historical events (used for replay and page reload)
 - Display chronological feed: kills, births, season changes, world events
 - Auto-scroll to newest events
-- Color-code by event type
+- Color-code by event type and source table
 
 ### Step 8.2: Signal chat stream
 
 **File:** `src/components/spectator/SignalStream.tsx`
 
-- Subscribe to `signal` table
-- Display live signal messages with sender ID and charisma
+- Register `onInsert` handler for `signal` event table
+- Buffer the last N signals client-side (event table cache is always empty)
+- Display live signal messages with sender name and charisma
 - Filter by region (optional)
+- Note: refreshing the page starts with an empty feed — signals are ephemeral by design
 
 ### Step 8.3: Leaderboard panel
 

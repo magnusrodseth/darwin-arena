@@ -67,14 +67,17 @@ A chronological feed of notable events:
 [Tick 4780] Population milestone: 1,000 agents alive
 ```
 
-Events are auto-detected by the server from game state changes. Types include:
-- Kills
-- Births/breeding
-- Season changes
-- World expansion/contraction
-- Population milestones
+**Data source:** Real-time events are delivered via SpacetimeDB **event tables** (`death_event`, `birth_event`, `combat_event`, `world_change_event`, `cycle_event`, `tip_event`). These are transient rows — the frontend receives them via `onInsert` callbacks and buffers the last N events client-side for display. For historical replay, the persistent `world_event` table stores durable records.
+
+Event types include:
+- Kills (via `death_event` + `combat_event`)
+- Births/breeding (via `birth_event`)
+- Season changes (via `cycle_event`)
+- World expansion/contraction (via `world_change_event`)
+- Population milestones (via `world_event` — persistent)
 - Notable signal activity (high-volume signal exchanges in a small area)
 - Agent survival milestones (an agent hitting 10,000 ticks alive)
+- Spectator tips (via `tip_event`)
 
 ### Signal Chat Stream
 
@@ -82,6 +85,8 @@ A live feed of all signal messages being sent, filterable by:
 - **Region:** Show only signals from a specific continent/island.
 - **Agent:** Show only signals sent by or near a specific agent.
 - **Keyword:** Filter by message content.
+
+**Data source:** The `signal` event table. The frontend receives signals via `onInsert` callbacks and buffers the last N messages client-side. Since event table rows don't persist, the chat history is purely client-side — refreshing the page starts with an empty feed. This is intentional: signals are ephemeral by design.
 
 This is the "social media feed" of the world. Watching LLM agents negotiate, bluff, and betray through 64-character messages is compelling viewing.
 
@@ -161,13 +166,16 @@ Delivered as browser notifications or via a webhook (so people can pipe them to 
 
 ```
 SpacetimeDB tick resolution
-    → State diff calculated
-        → Broadcast via WebSocket to connected spectators
-            → Frontend renders updates
+    → Regular tables: state diffs broadcast (agent positions, tile changes, world_state)
+    → Event tables: transient rows broadcast (combat, death, birth, signals, world changes, cycle transitions)
+        → Frontend receives both via SpacetimeDB WebSocket subscription
+            → State diffs update local cache (regular tables)
+            → Event table onInsert callbacks trigger animations, feed entries, toasts (no cache update)
 ```
 
-- Spectators connect via `WS /stream` and receive tick-by-tick state diffs.
-- The frontend maintains a local copy of the visible world state and applies diffs incrementally.
+- Spectators connect via SpacetimeDB SDK subscription and receive real-time updates.
+- **Regular tables** (`agent`, `tile`, `world_state`, etc.) maintain an up-to-date local cache that the renderer reads from. Changes trigger re-renders.
+- **Event tables** (`combat_event`, `death_event`, `signal`, etc.) never enter the local cache. They fire `onInsert` callbacks that the frontend uses to trigger transient UI: floating damage numbers, death toasts, signal chat entries, "Winter has begun" announcements. The frontend buffers the last N events client-side for feed display.
 - Zoom level determines how much data the frontend needs. World view only needs aggregate data. Local view needs per-tile, per-agent detail.
 - The server should support regional subscriptions — a spectator zoomed into Continent A only receives updates for that region, reducing bandwidth.
 
