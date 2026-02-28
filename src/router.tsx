@@ -10,7 +10,7 @@ import {
 import { DbConnection, ErrorContext } from './module_bindings';
 
 const HOST = import.meta.env.VITE_SPACETIMEDB_HOST ?? 'ws://localhost:3000';
-const DB_NAME = import.meta.env.VITE_SPACETIMEDB_DB_NAME ?? 'tanstack-ts';
+const DB_NAME = import.meta.env.VITE_SPACETIMEDB_DB_NAME ?? 'darwin-arena-htp1d';
 const TOKEN_KEY = `${HOST}/${DB_NAME}/auth_token`;
 
 const spacetimeDBQueryClient = new SpacetimeDBQueryClient();
@@ -45,9 +45,10 @@ const onConnect = (conn: DbConnection, identity: Identity, token: string) => {
       'SELECT * FROM agent',
       'SELECT * FROM tile',
       'SELECT * FROM world_state',
-      'SELECT * FROM signal',
       'SELECT * FROM world_event',
       'SELECT * FROM continent',
+      'SELECT * FROM dead_agent',
+      'SELECT * FROM gift_log',
     ]);
 };
 
