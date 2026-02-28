@@ -525,6 +525,11 @@ export class ConnectionManager {
   // Auth
   // ────────────────────────────────────────────────────────────
 
+  /** Look up an agent entry by API key. Returns null if invalid. Used by auth middleware. */
+  getAgentEntry(apiKey: string): AgentEntry | null {
+    return this.agentRegistry.get(apiKey) ?? null;
+  }
+
   validateApiKey(apiKey: string, agentId: string): void {
     const entry = this.agentRegistry.get(apiKey);
     if (!entry) throw new Error('Invalid API key');
@@ -594,7 +599,7 @@ export class ConnectionManager {
   // Contracts
   // ────────────────────────────────────────────────────────────
 
-  async proposeContract(apiKey: string, body: any): Promise<void> {
+  async proposeContract(apiKey: string, _agentId: string, body: any): Promise<void> {
     const conn = await this.getAgentConnection(apiKey);
     conn.reducers.proposeContract({
       targetAgentId: BigInt(body.targetAgentId),
@@ -606,12 +611,12 @@ export class ConnectionManager {
     });
   }
 
-  async acceptContract(apiKey: string, contractId: string): Promise<void> {
+  async acceptContract(apiKey: string, _agentId: string, contractId: string): Promise<void> {
     const conn = await this.getAgentConnection(apiKey);
     conn.reducers.acceptContract({ contractId: BigInt(contractId) });
   }
 
-  async rejectContract(apiKey: string, contractId: string): Promise<void> {
+  async rejectContract(apiKey: string, _agentId: string, contractId: string): Promise<void> {
     const conn = await this.getAgentConnection(apiKey);
     conn.reducers.rejectContract({ contractId: BigInt(contractId) });
   }
