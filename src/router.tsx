@@ -8,6 +8,7 @@ import {
   SpacetimeDBProvider,
 } from 'spacetimedb/tanstack';
 import { DbConnection, ErrorContext } from './module_bindings';
+import { eventStore } from './lib/event-store';
 
 const HOST = import.meta.env.VITE_SPACETIMEDB_HOST ?? 'ws://localhost:3000';
 const DB_NAME = import.meta.env.VITE_SPACETIMEDB_DB_NAME ?? 'darwin-arena-htp1d';
@@ -65,18 +66,43 @@ const onConnect = (conn: DbConnection, identity: Identity, token: string) => {
       'SELECT * FROM cycle_event',
     ]);
 
-  // Register onInsert handlers for event tables
+  // Register onInsert handlers for event tables — emit to shared event store
   conn.db.signal.onInsert((_ctx, signal) => {
     console.log(`[Signal] ${signal.message} (radius: ${signal.radius})`);
+    eventStore.emitSignal({
+      x: signal.x,
+      y: signal.y,
+      message: signal.message,
+      senderId: signal.senderId,
+    });
   });
   conn.db.combatEvent.onInsert((_ctx, event) => {
     console.log(`[Combat] ${event.attackerName} hit ${event.defenderName} for ${event.damage}`);
+    eventStore.emitCombat({
+      x: event.x,
+      y: event.y,
+      damage: event.damage,
+      attackerName: event.attackerName,
+      defenderName: event.defenderName,
+    });
   });
   conn.db.deathEvent.onInsert((_ctx, event) => {
     console.log(`[Death] ${event.agentName} died: ${event.causeOfDeath}`);
+    eventStore.emitDeath({
+      x: event.x,
+      y: event.y,
+      agentName: event.agentName,
+      causeOfDeath: event.causeOfDeath,
+    });
   });
   conn.db.birthEvent.onInsert((_ctx, event) => {
     console.log(`[Birth] ${event.offspringName} born (Gen ${event.generation})`);
+    eventStore.emitBirth({
+      x: event.x,
+      y: event.y,
+      offspringName: event.offspringName,
+      generation: event.generation,
+    });
   });
   conn.db.worldChangeEvent.onInsert((_ctx, event) => {
     console.log(`[World] ${event.message}`);

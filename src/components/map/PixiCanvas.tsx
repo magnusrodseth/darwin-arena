@@ -1,0 +1,268 @@
+import { useEffect, useRef, useCallback } from 'react';
+import { Application } from 'pixi.js';
+import { Viewport } from 'pixi-viewport';
+import { ChunkManager } from './ChunkManager';
+import { AgentRenderer, type AgentData } from './AgentRenderer';
+import { EffectRenderer } from './EffectRenderer';
+import { OverlayRenderer } from './OverlayRenderer';
+import type { TileData } from './TileRenderer';
+
+interface PixiCanvasProps {
+  tiles: TileData[];
+  agents: AgentData[];
+  dayNight: string;
+  season: string;
+}
+
+/**
+ * React component that mounts a PixiJS Application with:
+ * - pixi-viewport for pan/zoom
+ * - Chunk-based tile rendering
+ * - Agent sprite rendering with interpolation
+ * - Effect layer for transient visual effects
+ * - Day/night and season overlays
+ */
+export function PixiCanvas({ tiles, agents, dayNight, season }: PixiCanvasProps) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const appRef = useRef<Application | null>(null);
+  const viewportRef = useRef<Viewport | null>(null);
+  const chunkManagerRef = useRef<ChunkManager | null>(null);
+  const agentRendererRef = useRef<AgentRenderer | null>(null);
+  const effectRendererRef = useRef<EffectRenderer | null>(null);
+  const overlayRendererRef = useRef<OverlayRenderer | null>(null);
+  const readyRef = useRef(false);
+
+  // Initialize PixiJS application
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+
+    let mounted = true;
+    const app = new Application();
+
+    app
+      .init({
+        background: 0x0a0a1a,
+        resizeTo: container,
+        antialias: false,
+        resolution: window.devicePixelRatio || 1,
+        autoDensity: true,
+      })
+      .then(() => {
+        if (!mounted || !container) {
+          app.destroy(true, { children: true, texture: true });
+          return;
+        }
+
+        appRef.current = app;
+        container.appendChild(app.canvas);
+
+        // Create viewport
+        const viewport = new Viewport({
+          screenWidth: app.screen.width,
+          screenHeight: app.screen.height,
+          worldWidth: 4000,
+          worldHeight: 4000,
+          events: app.renderer.events,
+        });
+
+        viewport
+          .drag()
+          .pinch()
+          .wheel({ smooth: 3 })
+          .decelerate()
+          .clampZoom({ minScale: 0.02, maxScale: 4 });
+
+        viewport.moveCenter(0, 0);
+        app.stage.addChild(viewport);
+        viewportRef.current = viewport;
+
+        // Create renderers
+        const chunkManager = new ChunkManager();
+        const agentRenderer = new AgentRenderer();
+        const effectRenderer = new EffectRenderer();
+        const overlayRenderer = new OverlayRenderer(
+          app.screen.width,
+          app.screen.height,
+        );
+
+        // Scene hierarchy inside viewport
+        viewport.addChild(chunkManager.container); // tile layer
+        viewport.addChild(agentRenderer.container); // agent layer
+        viewport.addChild(effectRenderer.container); // effect layer
+
+        // Overlays sit on stage (not viewport) so they cover the whole screen
+        app.stage.addChild(overlayRenderer.nightOverlay);
+        app.stage.addChild(overlayRenderer.seasonOverlay);
+
+        chunkManagerRef.current = chunkManager;
+        agentRendererRef.current = agentRenderer;
+        effectRendererRef.current = effectRenderer;
+        overlayRendererRef.current = overlayRenderer;
+
+        // Viewport movement → update visible chunks
+        const onViewportMoved = () => {
+          chunkManager.updateVisibleChunks(viewport);
+          updateZoomLevels(viewport, agentRenderer);
+        };
+        viewport.on('moved', onViewportMoved);
+        viewport.on('zoomed', onViewportMoved);
+
+        // Ticker for animations
+        app.ticker.add((ticker) => {
+          const dtMs = ticker.deltaMS;
+          agentRenderer.tick(dtMs);
+          effectRenderer.tick(dtMs);
+        });
+
+        readyRef.current = true;
+      });
+
+    return () => {
+      mounted = false;
+      readyRef.current = false;
+
+      chunkManagerRef.current?.destroy();
+      agentRendererRef.current?.destroy();
+      effectRendererRef.current?.destroy();
+      overlayRendererRef.current?.destroy();
+      chunkManagerRef.current = null;
+      agentRendererRef.current = null;
+      effectRendererRef.current = null;
+      overlayRendererRef.current = null;
+      viewportRef.current = null;
+
+      app.destroy(true, { children: true, texture: true });
+      appRef.current = null;
+    };
+  }, []);
+
+  // Update tiles when data changes
+  useEffect(() => {
+    if (!readyRef.current || !chunkManagerRef.current || !viewportRef.current)
+      return;
+    chunkManagerRef.current.setAllTiles(tiles);
+    chunkManagerRef.current.updateVisibleChunks(viewportRef.current);
+  }, [tiles]);
+
+  // Update agents when data changes
+  useEffect(() => {
+    if (!readyRef.current || !agentRendererRef.current) return;
+    agentRendererRef.current.setAgents(agents);
+  }, [agents]);
+
+  // Update overlays
+  useEffect(() => {
+    if (!overlayRendererRef.current) return;
+    overlayRendererRef.current.setDayNight(dayNight);
+  }, [dayNight]);
+
+  useEffect(() => {
+    if (!overlayRendererRef.current) return;
+    overlayRendererRef.current.setSeason(season);
+  }, [season]);
+
+  // Expose effect methods for event table callbacks
+  const addDamageNumber = useCallback((x: number, y: number, damage: number) => {
+    effectRendererRef.current?.addDamageNumber(x, y, damage);
+  }, []);
+
+  const addSignalBubble = useCallback(
+    (x: number, y: number, message: string) => {
+      effectRendererRef.current?.addSignalBubble(x, y, message);
+    },
+    [],
+  );
+
+  const addDeathFlash = useCallback((x: number, y: number) => {
+    effectRendererRef.current?.addDeathFlash(x, y);
+  }, []);
+
+  const addBirthSparkle = useCallback(
+    (x: number, y: number, name: string) => {
+      effectRendererRef.current?.addBirthSparkle(x, y, name);
+    },
+    [],
+  );
+
+  // Store effect callbacks on the container div for external access
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    (el as PixiCanvasElement).__pixiEffects = {
+      addDamageNumber,
+      addSignalBubble,
+      addDeathFlash,
+      addBirthSparkle,
+    };
+  }, [addDamageNumber, addSignalBubble, addDeathFlash, addBirthSparkle]);
+
+  const resetView = useCallback(() => {
+    viewportRef.current?.animate({
+      position: { x: 0, y: 0 },
+      scale: 1,
+      time: 500,
+    });
+  }, []);
+
+  return (
+    <div className="relative h-full w-full">
+      <div ref={containerRef} className="h-full w-full" />
+      <div className="absolute bottom-4 right-4 flex gap-2">
+        <button
+          onClick={() => viewportRef.current?.zoomPercent(0.5, true)}
+          className="rounded bg-background/80 px-3 py-1 text-sm text-foreground backdrop-blur hover:bg-background"
+        >
+          +
+        </button>
+        <button
+          onClick={() => viewportRef.current?.zoomPercent(-0.3, true)}
+          className="rounded bg-background/80 px-3 py-1 text-sm text-foreground backdrop-blur hover:bg-background"
+        >
+          -
+        </button>
+        <button
+          onClick={resetView}
+          className="rounded bg-background/80 px-3 py-1 text-sm text-foreground backdrop-blur hover:bg-background"
+        >
+          Reset
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** Adjust rendering detail based on zoom level */
+function updateZoomLevels(viewport: Viewport, agentRenderer: AgentRenderer) {
+  const scale = viewport.scale.x;
+
+  if (scale < 0.2) {
+    // World view — agents as tiny dots, no labels
+    agentRenderer.setDotMode(true);
+    agentRenderer.setLabelVisibility(false);
+  } else if (scale < 0.5) {
+    // Continent view — agents as colored dots
+    agentRenderer.setDotMode(true);
+    agentRenderer.setLabelVisibility(false);
+  } else if (scale < 1.5) {
+    // Local view — full sprites, no labels
+    agentRenderer.setDotMode(false);
+    agentRenderer.setLabelVisibility(false);
+  } else {
+    // Agent view — full detail with labels
+    agentRenderer.setDotMode(false);
+    agentRenderer.setLabelVisibility(true);
+  }
+}
+
+/** Extended HTMLDivElement type with effect callbacks */
+export interface PixiEffects {
+  addDamageNumber: (x: number, y: number, damage: number) => void;
+  addSignalBubble: (x: number, y: number, message: string) => void;
+  addDeathFlash: (x: number, y: number) => void;
+  addBirthSparkle: (x: number, y: number, name: string) => void;
+}
+
+export interface PixiCanvasElement extends HTMLDivElement {
+  __pixiEffects?: PixiEffects;
+}

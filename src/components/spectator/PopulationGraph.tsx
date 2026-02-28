@@ -1,0 +1,98 @@
+import { useEffect, useRef, useState } from 'react';
+
+interface PopulationGraphProps {
+  currentPopulation: number;
+  season: string;
+}
+
+const MAX_DATA_POINTS = 120;
+const GRAPH_WIDTH = 200;
+const GRAPH_HEIGHT = 60;
+
+const SEASON_COLORS: Record<string, string> = {
+  spring: '#90ee90',
+  summer: '#ffd700',
+  autumn: '#cd853f',
+  winter: '#add8e6',
+};
+
+export function PopulationGraph({ currentPopulation, season }: PopulationGraphProps) {
+  const [dataPoints, setDataPoints] = useState<number[]>([]);
+  const [seasonMarkers, setSeasonMarkers] = useState<{ idx: number; season: string }[]>([]);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const lastSeasonRef = useRef(season);
+
+  // Record population on each render (triggered by subscription updates)
+  useEffect(() => {
+    setDataPoints((prev) => [...prev, currentPopulation].slice(-MAX_DATA_POINTS));
+
+    if (season !== lastSeasonRef.current) {
+      lastSeasonRef.current = season;
+      setSeasonMarkers((prev) =>
+        [...prev, { idx: dataPoints.length, season }].slice(-20),
+      );
+    }
+  }, [currentPopulation, season]);
+
+  // Draw the graph
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    ctx.clearRect(0, 0, GRAPH_WIDTH, GRAPH_HEIGHT);
+
+    // Background
+    ctx.fillStyle = '#0a0a1a';
+    ctx.fillRect(0, 0, GRAPH_WIDTH, GRAPH_HEIGHT);
+
+    if (dataPoints.length < 2) return;
+
+    const max = Math.max(...dataPoints, 1);
+    const stepX = GRAPH_WIDTH / (MAX_DATA_POINTS - 1);
+
+    // Season markers
+    const offset = Math.max(0, dataPoints.length - MAX_DATA_POINTS);
+    for (const marker of seasonMarkers) {
+      const adjustedIdx = marker.idx - offset;
+      if (adjustedIdx < 0 || adjustedIdx >= MAX_DATA_POINTS) continue;
+      const x = adjustedIdx * stepX;
+      ctx.strokeStyle = SEASON_COLORS[marker.season] ?? '#666';
+      ctx.globalAlpha = 0.3;
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, GRAPH_HEIGHT);
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+
+    // Population line
+    ctx.strokeStyle = '#00cc88';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+
+    const visiblePoints = dataPoints.slice(-MAX_DATA_POINTS);
+    for (let i = 0; i < visiblePoints.length; i++) {
+      const x = i * stepX;
+      const y = GRAPH_HEIGHT - (visiblePoints[i] / max) * (GRAPH_HEIGHT - 4) - 2;
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+
+    // Current value label
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '10px monospace';
+    ctx.fillText(`${currentPopulation}`, 4, 12);
+  }, [dataPoints, seasonMarkers, currentPopulation]);
+
+  return (
+    <div className="rounded border border-border bg-background/80 p-1 backdrop-blur">
+      <div className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+        Population
+      </div>
+      <canvas ref={canvasRef} width={GRAPH_WIDTH} height={GRAPH_HEIGHT} />
+    </div>
+  );
+}
