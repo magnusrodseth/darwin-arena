@@ -1,0 +1,17 @@
+{
+  "name": "darwin-arena-api",
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "bun --watch src/index.ts",
+    "start": "bun src/index.ts",
+    "build": "bun build --compile --minify-whitespace --minify-syntax --target bun --outfile server src/index.ts",
+    "generate": "spacetime generate --lang typescript --out-dir src/module_bindings --module-path ../spacetimedb"
+  },
+  "dependencies": {
+    "elysia": "^1.4.0",
+    "@elysiajs/cors": "^1.4.0",
+    "@elysiajs/openapi": "^1.4.0",
+    "spacetimedb": "^2.0.2"
+  }
+}
