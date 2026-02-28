@@ -308,6 +308,24 @@ const spacetimedb = schema({
 export default spacetimedb;
 
 // ============================================================
+// Views
+// NOTE: Due to maincloud's 1-index-per-table limitation, we cannot
+// add a controllerId index to the agent table. The my_agents view
+// is skipped — clients filter by identity client-side.
+// Leaderboards use query builder views which can scan tables.
+// ============================================================
+
+/** Global stats view — surfaces the world_state singleton for all subscribers. */
+export const global_stats = spacetimedb.anonymousView(
+  { name: 'global_stats', public: true },
+  t.array(worldState.rowType),
+  (ctx) => {
+    const ws = ctx.db.worldState.id.find(0n);
+    return ws ? [ws] : [];
+  }
+);
+
+// ============================================================
 // Domain imports
 // ============================================================
 
