@@ -37,6 +37,18 @@ const onConnect = (conn: DbConnection, identity: Identity, token: string) => {
     identity.toHexString()
   );
   spacetimeDBQueryClient.setConnection(conn);
+
+  conn
+    .subscriptionBuilder()
+    .onApplied(() => console.log('Subscription active'))
+    .subscribe([
+      'SELECT * FROM agent',
+      'SELECT * FROM tile',
+      'SELECT * FROM world_state',
+      'SELECT * FROM signal',
+      'SELECT * FROM world_event',
+      'SELECT * FROM continent',
+    ]);
 };
 
 const onDisconnect = () => {

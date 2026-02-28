@@ -1,12 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router';
-import { useState } from 'react';
-import { tables, reducers } from '../module_bindings';
-import {
-  useSpacetimeDB,
-  useReducer,
-  useSpacetimeDBQuery,
-} from 'spacetimedb/tanstack';
-import { Button } from '@/components/ui/button';
+import { tables } from '../module_bindings';
+import { useSpacetimeDB, useSpacetimeDBQuery } from 'spacetimedb/tanstack';
+import { Badge } from '@/components/ui/badge';
 import {
   Card,
   CardContent,
@@ -14,28 +9,19 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
 
 export const Route = createFileRoute('/')({
   component: App,
 });
 
 function App() {
-  const [name, setName] = useState('');
-
   const conn = useSpacetimeDB();
   const { isActive: connected } = conn;
 
-  const [people] = useSpacetimeDBQuery(tables.person);
+  const [worldStates] = useSpacetimeDBQuery(tables.worldState);
+  const [agents] = useSpacetimeDBQuery(tables.agent);
 
-  const addReducer = useReducer(reducers.add);
-
-  const addPerson = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!name.trim() || !connected) return;
-    addReducer({ name: name });
-    setName('');
-  };
+  const world = worldStates.length > 0 ? worldStates[0] : null;
 
   return (
     <div className="flex min-h-screen flex-col items-center justify-center gap-8 p-8">
@@ -51,46 +37,49 @@ function App() {
 
       <Card className="w-full max-w-md">
         <CardHeader>
-          <CardTitle>Add Person</CardTitle>
-          <CardDescription>
-            Test the SpacetimeDB connection by adding a person.
-          </CardDescription>
+          <CardTitle>World State</CardTitle>
+          <CardDescription>Live game state from SpacetimeDB</CardDescription>
         </CardHeader>
         <CardContent>
-          <form onSubmit={addPerson} className="flex gap-2">
-            <input
-              type="text"
-              placeholder="Enter name"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              disabled={!connected}
-              className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
-            />
-            <Button type="submit" disabled={!connected}>
-              Add
-            </Button>
-          </form>
+          {!world ? (
+            <p className="text-sm text-muted-foreground">
+              No world state yet. The game has not been initialized.
+            </p>
+          ) : (
+            <dl className="grid grid-cols-2 gap-2 text-sm">
+              <dt className="text-muted-foreground">Tick</dt>
+              <dd>{world.currentTick.toString()}</dd>
+              <dt className="text-muted-foreground">Day/Night</dt>
+              <dd>{world.dayNight}</dd>
+              <dt className="text-muted-foreground">Season</dt>
+              <dd>{world.season}</dd>
+              <dt className="text-muted-foreground">Agents Alive</dt>
+              <dd>{world.totalAgentsAlive}</dd>
+              <dt className="text-muted-foreground">Agents Ever</dt>
+              <dd>{world.totalAgentsEver.toString()}</dd>
+            </dl>
+          )}
         </CardContent>
       </Card>
 
       <Card className="w-full max-w-md">
         <CardHeader>
-          <CardTitle>People ({people.length})</CardTitle>
-          <CardDescription>Live-synced from SpacetimeDB.</CardDescription>
+          <CardTitle>Live Agents ({agents.length})</CardTitle>
+          <CardDescription>Currently alive agents</CardDescription>
         </CardHeader>
         <CardContent>
-          {people.length === 0 ? (
+          {agents.length === 0 ? (
             <p className="text-sm text-muted-foreground">
-              No people yet. Add someone above!
+              No agents yet. Register one via the SpacetimeDB SDK.
             </p>
           ) : (
             <ul className="space-y-1">
-              {people.map((person, index) => (
+              {agents.slice(0, 10).map((agent) => (
                 <li
-                  key={index}
+                  key={agent.id.toString()}
                   className="rounded-md border px-3 py-2 text-sm"
                 >
-                  {person.name}
+                  {agent.name} — Energy: {agent.energy}, Health: {agent.health}
                 </li>
               ))}
             </ul>
