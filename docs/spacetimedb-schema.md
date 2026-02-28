@@ -197,6 +197,19 @@ One row per living agent. On death, the row is deleted and a corresponding row i
 | `offspringCount` | `t.u32()` | Lifetime offspring produced. |
 | `territoryScore` | `t.u32()` | Unique tiles sole-occupied in last 100 ticks. Incremented each tick if sole occupant of current tile. Reset every 100 ticks. |
 | `continentId` | `t.u64()` | Which continent this agent is on (denormalized from tile lookup). |
+| `aggression` | `t.i32()` | Temperament axis: -3 (peaceful) to +3 (aggressive). |
+| `trust` | `t.i32()` | Temperament axis: -3 (suspicious) to +3 (trusting). |
+| `curiosity` | `t.i32()` | Temperament axis: -3 (cautious) to +3 (curious). |
+| `generosity` | `t.i32()` | Temperament axis: -3 (selfish) to +3 (generous). |
+| `sociability` | `t.i32()` | Temperament axis: -3 (solitary) to +3 (social). |
+| `primaryValue` | `t.string()` | Primary value: "survival", "legacy", "dominance", "knowledge", "community", "wealth", or "glory". |
+| `secondaryValue` | `t.string()` | Secondary value (same options, different from primary). |
+| `drive` | `t.string()` | Behavioral drive: "wanderlust", "nesting", "stalking", "scavenging", "preaching", or "mimicry". |
+| `memoryPrompt` | `t.string()` | Natural language personality summary injected into LLM agent prompts. Generated at birth. |
+| `betrayalCount` | `t.u32()` | Times this agent attacked someone within a recent gift relationship (last 200 ticks). |
+| `giftsReceivedUnique` | `t.u32()` | Unique agents who gifted energy to this agent. |
+| `honestSignals` | `t.u32()` | Structured signal claims verified as accurate. |
+| `dishonestSignals` | `t.u32()` | Structured signal claims verified as inaccurate. |
 
 **Indexes** (all btree, names prefixed with `agent_` for uniqueness):
 - `agent_controller_id` on `controllerId` — group agents by owner, auth checks.
@@ -229,6 +242,19 @@ Mirrors `agent` structure plus death metadata. Rows persist indefinitely for lea
 | `giftsGivenCount` | `t.u32()` | Lifetime unique recipients. |
 | `offspringCount` | `t.u32()` | Lifetime offspring. |
 | `finalEnergy` | `t.i32()` | Energy at death (before carrion calculation). |
+| `aggression` | `t.i32()` | Frozen at death. |
+| `trust` | `t.i32()` | Frozen at death. |
+| `curiosity` | `t.i32()` | Frozen at death. |
+| `generosity` | `t.i32()` | Frozen at death. |
+| `sociability` | `t.i32()` | Frozen at death. |
+| `primaryValue` | `t.string()` | Frozen at death. |
+| `secondaryValue` | `t.string()` | Frozen at death. |
+| `drive` | `t.string()` | Frozen at death. |
+| `memoryPrompt` | `t.string()` | Frozen at death. |
+| `betrayalCount` | `t.u32()` | Final betrayal count. |
+| `giftsReceivedUnique` | `t.u32()` | Final gifts received count. |
+| `honestSignals` | `t.u32()` | Final honest signal count. |
+| `dishonestSignals` | `t.u32()` | Final dishonest signal count. |
 
 **Indexes:**
 - `dead_agent_controller_id` on `controllerId` — lineage queries by owner.
@@ -285,6 +311,12 @@ Signal messages broadcast to nearby agents and spectators. Defined as an **event
 | `y` | `t.i32()` | Sender's Y position when sent. |
 | `radius` | `t.i32()` | Broadcast radius (1 to sender's Vision stat). |
 | `tick` | `t.u64()` | Tick when the signal was sent. |
+| `claimType` | `t.string().optional()` | Structured claim type: "food", "danger", "empty", or "agents". Null if no verifiable claim attached. |
+| `claimX` | `t.i32().optional()` | X coordinate of structured claim. Null if no claim. |
+| `claimY` | `t.i32().optional()` | Y coordinate of structured claim. Null if no claim. |
+| `claimVerified` | `t.bool().optional()` | Whether the claim was verified as accurate at time of signaling. Null if no claim. |
+
+**Structured claims:** Agents can optionally attach a machine-verifiable claim to their signal. The game checks the claim against world state at the moment of signaling and records whether it was accurate. This feeds the sender's signal honesty reputation score. The free-text `message` field remains unconstrained — the game only verifies the optional structured claim. See [Personality & Identity](./personality-and-identity.md) for full reputation system details.
 
 **Event table behavior:**
 - Rows are inserted during tick resolution and immediately deleted after the transaction commits.

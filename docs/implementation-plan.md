@@ -191,6 +191,41 @@ export interface ActionBreed { action: 'breed'; partnerId: bigint; }
 export interface ActionGift { action: 'gift'; targetId: bigint; amount: number; }
 
 export type AgentAction = ActionMove | ActionForage | ActionAttack | ActionRest | ActionSignal | ActionBreed | ActionGift;
+
+export type TemperamentAxis = 'aggression' | 'trust' | 'curiosity' | 'generosity' | 'sociability';
+
+export interface Temperament {
+  aggression: number;  // -3 to +3
+  trust: number;
+  curiosity: number;
+  generosity: number;
+  sociability: number;
+}
+
+export type Value = 'survival' | 'legacy' | 'dominance' | 'knowledge' | 'community' | 'wealth' | 'glory';
+
+export type Drive = 'wanderlust' | 'nesting' | 'stalking' | 'scavenging' | 'preaching' | 'mimicry';
+
+export interface PersonalitySeed {
+  temperament: Temperament;
+  primaryValue: Value;
+  secondaryValue: Value;
+  drive: Drive;
+}
+
+export interface SignalClaim {
+  type: 'food' | 'danger' | 'empty' | 'agents';
+  x: number;
+  y: number;
+}
+
+export interface ReputationData {
+  betrayalCount: number;
+  giftsGivenUnique: number;
+  giftsReceivedUnique: number;
+  honestSignals: number;
+  dishonestSignals: number;
+}
 ```
 
 **Verification:** `cd spacetimedb && pnpm test` still runs cleanly (0 tests).
@@ -301,6 +336,18 @@ Replace the placeholder `person` table with ALL game tables:
 14. **`cycle_event`** — day/night and season transition notifications
 
 Follow the exact column specifications from `docs/spacetimedb-schema.md`.
+
+**Personality & reputation columns on `agent` and `dead_agent`:**
+- 5 temperament axes (`aggression`, `trust`, `curiosity`, `generosity`, `sociability`) — `t.i32()`, range -3 to +3
+- 2 values (`primaryValue`, `secondaryValue`) — `t.string()`
+- 1 drive (`drive`) — `t.string()`
+- 1 memory prompt (`memoryPrompt`) — `t.string()`
+- Reputation counters: `betrayalCount`, `giftsReceivedUnique`, `honestSignals`, `dishonestSignals` — `t.u32()`
+
+**Structured signal claims on `signal` event table:**
+- `claimType` — `t.string().optional()` ("food", "danger", "empty", "agents")
+- `claimX`, `claimY` — `t.i32().optional()`
+- `claimVerified` — `t.bool().optional()`
 
 **Critical rules from CLAUDE.md:**
 - Indexes go in OPTIONS (1st arg of `table()`), not COLUMNS
@@ -527,6 +574,11 @@ export default spacetimedb;
   - Radius: 1 to agent's vision stat
 - `isWithinSignalRange(sender, receiver, radius)` → boolean (Chebyshev distance ≤ radius)
 - Energy cost: 2
+- `validateSignalClaim(claim, senderPos, tiles, agents)` → `{ valid, verified }` — verifies structured claim against world state
+  - "food" at (x,y): tile has food > 0
+  - "danger" at (x,y): agent with strength > 5 within 3 tiles
+  - "empty" at (x,y): no agents within 2 tiles
+  - "agents" at (x,y): at least 1 agent on that tile
 
 **Test cases:**
 - Valid message (≤64 chars): accepted
@@ -536,6 +588,11 @@ export default spacetimedb;
 - Radius > vision: rejected
 - Receiver within radius: receives signal
 - Receiver outside radius: doesn't receive
+- Signal with no claim: accepted, no honesty tracking
+- Claim "food" at tile with food: verified = true
+- Claim "food" at tile without food: verified = false
+- Claim "danger" with strong agent nearby: verified = true
+- Claim "danger" with no strong agents: verified = false
 
 ### Step 2.9: Gift system
 
@@ -596,6 +653,11 @@ export default spacetimedb;
 - `calculateOffspringStats()` → { energy: 40, health: 50, generation: max(parentA.gen, parentB.gen) + 1 }
 - One-sided breed: fails (energy still consumed)
 - No adjacent empty tile for offspring: fails (energy still consumed)
+- `inheritPersonality(parentA, parentB, birthBiome, rng)` → offspring PersonalitySeed
+  - Temperament: average each parent's axis, then shift by random -1 to +1, clamp to [-3, +3]
+  - Values: one primary value from each parent (random order). 10% chance one mutates to a random different value
+  - Drive: 50% chance from either parent. 20% chance of completely random drive
+  - Birth context modifier: small bias from birth tile biome (see personality doc)
 
 **Test cases:**
 - Mutual breed, both 30+ energy, adjacent: succeeds
@@ -608,6 +670,12 @@ export default spacetimedb;
 - Clamping: speed at 1 + mutation -1 = still 1
 - Offspring starts with 40 energy, 50 health
 - Generation = max(parents) + 1
+- Temperament averaging: parent A aggression=+3, parent B aggression=-1 → child ~+1 (±1 drift)
+- Value inheritance: one from each parent
+- Value mutation: 10% chance (test with fixed seed)
+- Drive inheritance: 50/50 from parents (test with fixed seed)
+- Drive random: 20% chance (test with fixed seed)
+- Biome modifier nudges temperament
 
 ### Step 2.12: Day/night cycle
 
@@ -687,6 +755,57 @@ This is primarily an orchestration module that composes the other domain functio
 - Tile near food source preferred
 - Tile with 3+ agents excluded
 - No qualifying tiles: fallback to any habitable tile
+
+### Step 2.16: Personality generation
+
+**Files:**
+- `spacetimedb/src/domain/personality.ts`
+- `spacetimedb/src/domain/__tests__/personality.test.ts`
+
+**Rules (from personality-and-identity.md):**
+- `generatePersonalitySeed(spawnBiome, rng)` → PersonalitySeed with biome-based biasing
+- `getBiomeBias(biome)` → temperament biases for each biome:
+  - Origin/old land: cautious (-), suspicious (-), territorial → bias Survival, Dominance
+  - Frontier/new land: curious (+), trusting (+), generous (+) → bias Knowledge, Community
+  - Desert: selfish (-generosity), solitary (-sociability) → bias Survival, Wealth
+  - Forest: social (+), generous (+) → bias Community, Legacy
+  - Near trading post: curious (+), social (+) → bias Wealth, Glory
+  - Cave: cautious (-curiosity) + nesting drive bias
+- `assembleMemoryPrompt(agent, parents?, birthEvents?, biome?)` → natural language string
+  - Includes: agent ID, generation, lineage name, birth location/biome, all 5 temperament axes described in natural language, primary/secondary values with flavor text, drive with behavioral description, parent summaries, birth events
+
+**Test cases:**
+- Desert spawn biases toward selfish and solitary (verify axis means)
+- Forest spawn biases toward social and generous
+- Same seed + same biome → same personality
+- Different biomes → different average temperament distributions (statistical test over many rolls)
+- Memory prompt contains agent name, generation, biome, all personality components
+- Memory prompt for bred agent includes parent references
+
+### Step 2.17: Reputation tracking
+
+**Files:**
+- `spacetimedb/src/domain/reputation.ts`
+- `spacetimedb/src/domain/__tests__/reputation.test.ts`
+
+**Rules (from personality-and-identity.md):**
+- `detectBetrayal(attackerId, targetId, giftLog[], currentTick, window)` → boolean
+  - Betrayal = attacker and target have a gift relationship within last `window` ticks (default 200)
+  - Both directions: attacker gifted target, OR target gifted attacker
+- `calculateReciprocity(giftsGivenUnique, betrayalCount)` → number
+  - Formula: `giftsGivenUnique / (betrayalCount + 1)`
+- `calculateSignalHonesty(honestSignals, dishonestSignals)` → number
+  - Formula: `honestSignals / (honestSignals + dishonestSignals + 1)`
+
+**Test cases:**
+- Attacker gifted target 100 ticks ago: betrayal = true
+- Attacker gifted target 300 ticks ago: betrayal = false (outside window)
+- Target gifted attacker 50 ticks ago: betrayal = true (receiving direction counts)
+- No gift relationship: betrayal = false
+- Reciprocity: 15 gifts, 0 betrayals → 15.0
+- Reciprocity: 1 gift, 1 betrayal → 0.5
+- Signal honesty: 47 honest, 3 dishonest → 47/51 ≈ 0.92
+- Signal honesty: 0 honest, 0 dishonest → 0.0 (no track record)
 
 ---
 
@@ -836,7 +955,14 @@ export const register_agent = spacetimedb.reducer(
     // 1. Load world_state, init PRNG
     // 2. Run spawn balancing: selectSpawnRegion → selectSpawnTile
     // 3. Randomize genes: strength 1-10, speed 1-3, vision 1-5, charisma 1-10
-    // 4. Insert agent row (50 energy, 50 health, generation 0, controllerId = ctx.sender)
+    // 3b. Generate personality seed based on spawn tile biome
+    //     - Call generatePersonalitySeed(tileBiome, rng)
+    //     - Gets biome-biased temperament, random values, random drive
+    // 3c. Assemble memory prompt
+    //     - Call assembleMemoryPrompt(agent, null, null, biome)
+    //     - No parents or birth events for fresh spawns
+    // 4. Insert agent row (50 energy, 50 health, generation 0, personality fields, controllerId = ctx.sender)
+    //     - Initialize all reputation counters to 0
     // 5. Update continent.agentCount, worldState.totalAgentsAlive, totalAgentsEver
     // 6. Save updated rngSeed
   }
@@ -882,11 +1008,15 @@ export const tick_update = spacetimedb.reducer(
     // 4. Resolve Move actions (update positions, chunks)
     // 5. Resolve Attack actions (apply damage simultaneously)
     //    → Insert combat_event rows (event table — auto-deleted after tx)
+    //    → Check gift_log for betrayal (200 tick window) — increment betrayalCount if betrayal detected
     // 6. Resolve Forage actions (check carrion first, split food)
     // 7. Resolve Rest actions (cave bonus)
     // 8. Resolve Signal actions (insert into signal event table — auto-deleted after tx)
+    //    → If signal has structured claim, verify against world state — increment honestSignals or dishonestSignals
     // 9. Resolve Gift actions (transfer energy, update gift_log)
     // 10. Resolve Breed actions (mutual check, spawn offspring)
+    //     → Generate offspring personality: inheritPersonality(parentA, parentB, birthBiome, rng)
+    //     → Assemble offspring memory prompt: assembleMemoryPrompt(offspring, [parentA, parentB], birthEvents, biome)
     //     → Insert birth_event rows (event table — auto-deleted after tx)
 
     // === Physics ===
@@ -1176,7 +1306,7 @@ Mount the PixiCanvas component. Subscribe to SpacetimeDB tables. Pass tile and a
 **File:** `src/components/spectator/AgentInspector.tsx`
 
 - Click an agent on the map → show details panel
-- Display: name, energy bar, health bar, gene stats, position, ticks alive, kills, offspring
+- Display: name, energy bar, health bar, gene stats, personality (temperament axes, values, drive), reputation (betrayal count, reciprocity, signal honesty), position, ticks alive, kills, offspring, memory prompt (expandable)
 - Show recent signals sent/received
 - Button to "follow" the agent
 
@@ -1401,9 +1531,10 @@ For an autonomous agent building this incrementally, the recommended sequence is
 
 ### Milestone 2: "Agents Can Act" (~15%)
 1. Phase 2, Steps 2.4-2.9 — Combat, Movement, Forage, Rest, Signal, Gift
-2. Phase 4, Step 4.3 — Submit action reducer
-3. Phase 4, Step 4.4 (extend) — Add all action resolution to tick
-4. Publish + generate bindings
+2. Phase 2, Steps 2.16-2.17 — Personality generation, Reputation tracking
+3. Phase 4, Step 4.3 — Submit action reducer
+4. Phase 4, Step 4.4 (extend) — Add all action resolution to tick
+5. Publish + generate bindings
 
 **Verify:** Agents can move, attack, forage, rest, signal, and gift. Actions resolve each tick.
 
@@ -1411,6 +1542,8 @@ For an autonomous agent building this incrementally, the recommended sequence is
 1. Phase 2, Step 2.11 — Breeding
 2. Phase 4, Step 4.4 (extend) — Add breed resolution
 3. Publish + generate bindings
+
+Personality inheritance is now part of breed resolution.
 
 **Verify:** Two agents can breed. Offspring spawns with inherited genes. Mutation works.
 

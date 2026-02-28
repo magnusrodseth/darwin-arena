@@ -1,7 +1,16 @@
-import type { Position, GeneStats } from './types';
+import type {
+  Position,
+  GeneStats,
+  PersonalitySeed,
+  Temperament,
+  Value,
+  Drive,
+  TileType,
+} from './types';
 import type { Rng } from './rng';
 import { isAdjacent } from './spatial';
-import { nextBool } from './rng';
+import { nextBool, nextInt, nextFloat } from './rng';
+import { getBiomeBias } from './personality';
 
 const BREED_ENERGY_THRESHOLD = 30;
 const MUTATION_CHANCE = 0.1;
@@ -75,4 +84,123 @@ export function calculateOffspringStats(
     health: OFFSPRING_HEALTH,
     generation: Math.max(parentAGen, parentBGen) + 1,
   };
+}
+
+const ALL_VALUES: Value[] = [
+  'survival',
+  'legacy',
+  'dominance',
+  'knowledge',
+  'community',
+  'wealth',
+  'glory',
+];
+
+const ALL_DRIVES: Drive[] = [
+  'wanderlust',
+  'nesting',
+  'stalking',
+  'scavenging',
+  'preaching',
+  'mimicry',
+];
+
+const VALUE_MUTATION_CHANCE = 0.1;
+const DRIVE_RANDOM_CHANCE = 0.2;
+const TEMPERAMENT_MIN = -3;
+const TEMPERAMENT_MAX = 3;
+
+function clampTemperament(value: number): number {
+  return Math.max(TEMPERAMENT_MIN, Math.min(TEMPERAMENT_MAX, value));
+}
+
+export function inheritPersonality(
+  parentA: PersonalitySeed,
+  parentB: PersonalitySeed,
+  birthBiome: TileType,
+  rng: Rng
+): [PersonalitySeed, Rng] {
+  let currentRng = rng;
+  const biomeBias = getBiomeBias(birthBiome);
+
+  // 1. Temperament: average each axis, drift ±1, add small biome nudge, clamp
+  const axes: (keyof Temperament)[] = [
+    'aggression',
+    'trust',
+    'curiosity',
+    'generosity',
+    'sociability',
+  ];
+  const temperament: Temperament = {
+    aggression: 0,
+    trust: 0,
+    curiosity: 0,
+    generosity: 0,
+    sociability: 0,
+  };
+
+  for (const axis of axes) {
+    const avg = (parentA.temperament[axis] + parentB.temperament[axis]) / 2;
+    const [drift, r1] = nextInt(currentRng, -1, 1);
+    currentRng = r1;
+    // Small biome nudge (half the bias strength vs fresh spawns)
+    const biomeNudge = biomeBias.temperament[axis] * 0.5;
+    temperament[axis] = clampTemperament(Math.round(avg + drift + biomeNudge));
+  }
+
+  // 2. Values: one from each parent, random order, 10% mutation chance
+  let primaryValue: Value;
+  let secondaryValue: Value;
+
+  const [primaryFromA, r2] = nextBool(currentRng, 0.5);
+  currentRng = r2;
+
+  if (primaryFromA) {
+    primaryValue = parentA.primaryValue;
+    secondaryValue = parentB.primaryValue;
+  } else {
+    primaryValue = parentB.primaryValue;
+    secondaryValue = parentA.primaryValue;
+  }
+
+  // Ensure different values
+  if (primaryValue === secondaryValue) {
+    secondaryValue = parentA.secondaryValue !== primaryValue
+      ? parentA.secondaryValue
+      : parentB.secondaryValue;
+  }
+
+  // 10% chance one value mutates
+  const [mutates, r3] = nextBool(currentRng, VALUE_MUTATION_CHANCE);
+  currentRng = r3;
+  if (mutates) {
+    const [mutateFirst, r4] = nextBool(currentRng, 0.5);
+    currentRng = r4;
+    const exclude = mutateFirst ? secondaryValue : primaryValue;
+    const pool = ALL_VALUES.filter((v) => v !== exclude);
+    const [idx, r5] = nextInt(currentRng, 0, pool.length - 1);
+    currentRng = r5;
+    if (mutateFirst) {
+      primaryValue = pool[idx];
+    } else {
+      secondaryValue = pool[idx];
+    }
+  }
+
+  // 3. Drive: 20% random, else 50/50 from parents
+  let drive: Drive;
+  const [isRandom, r6] = nextFloat(currentRng);
+  currentRng = r6;
+
+  if (isRandom < DRIVE_RANDOM_CHANCE) {
+    const [idx, r7] = nextInt(currentRng, 0, ALL_DRIVES.length - 1);
+    currentRng = r7;
+    drive = ALL_DRIVES[idx];
+  } else {
+    const [fromA, r7] = nextBool(currentRng, 0.5);
+    currentRng = r7;
+    drive = fromA ? parentA.drive : parentB.drive;
+  }
+
+  return [{ temperament, primaryValue, secondaryValue, drive }, currentRng];
 }

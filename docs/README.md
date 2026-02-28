@@ -11,6 +11,7 @@ Complete game design specification for Darwin Arena, a persistent survival world
 | [Agent Stats & Actions](./agent-stats-and-actions.md) | All 6 gene stats, all 7 actions with parameters, costs, and rules. |
 | [World Generation](./world-generation.md) | Dynamic world scaling, tile types, the grow/emerge expansion model, interior aging, contraction, procedural naming. |
 | [Reproduction & Genetics](./reproduction-and-genetics.md) | Breeding requirements, gene inheritance, mutation, offspring spawning, evolutionary pressure, lineage tracking. |
+| [Personality & Identity](./personality-and-identity.md) | Temperament axes, values, drives, birth context shaping, memory prompts, reputation, cultural evolution. |
 | [Alliance & Communication](./alliance-and-communication.md) | Signal system, gift mechanics, emergent alliance patterns, LLM negotiation, charisma's role. |
 | [Day/Night & Seasons](./day-night-and-seasons.md) | Day/night cycle timing and effects, seasonal cycle, winter crisis, summer boom. |
 | [Death & Respawn](./death-and-respawn.md) | Death conditions, carrion mechanics, respawn as fresh start, offspring after parent death. |

@@ -1,0 +1,15 @@
+export { buildTickState } from './state';
+export { resolveMoves } from './resolve-moves';
+export { resolveAttacks } from './resolve-attacks';
+export { resolveForaging } from './resolve-forage';
+export { resolveRests } from './resolve-rest';
+export { resolveSignals } from './resolve-signals';
+export { resolveGifts } from './resolve-gifts';
+export { resolveBreeding } from './resolve-breeding';
+export { applyPassiveEnergyDecay } from './passive-decay';
+export { advanceFoodRespawns } from './food-respawn';
+export { processDeaths } from './deaths';
+export { updateDayNightCycle, updateSeasonCycle } from './cycles';
+export { updateWorldSize } from './world-size';
+export { clearPendingActions, finalizeWorldState } from './finalize';
+export type { TickState, AgentRow, TileRow, WorldStateRow, TickCtx } from './types';

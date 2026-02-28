@@ -1,4 +1,4 @@
-import type { Position } from './types';
+import type { Position, SignalClaim, TileData } from './types';
 import { chebyshevDistance } from './spatial';
 
 const MAX_MESSAGE_LENGTH = 64;
@@ -26,4 +26,44 @@ export function isWithinSignalRange(
   radius: number
 ): boolean {
   return chebyshevDistance(sender, receiver) <= radius;
+}
+
+export function validateSignalClaim(
+  claim: SignalClaim | undefined,
+  _senderPos: Position,
+  tiles: TileData[],
+  agents: Array<Position & { strength: number }>
+): { valid: boolean; verified: boolean | undefined } {
+  if (!claim) {
+    return { valid: true, verified: undefined };
+  }
+
+  const claimPos: Position = { x: claim.x, y: claim.y };
+
+  switch (claim.type) {
+    case 'food': {
+      const tile = tiles.find((t) => t.x === claim.x && t.y === claim.y);
+      return { valid: true, verified: tile?.foodAvailable === true };
+    }
+    case 'danger': {
+      const hasStrong = agents.some(
+        (a) => a.strength > 5 && chebyshevDistance(claimPos, a) <= 3
+      );
+      return { valid: true, verified: hasStrong };
+    }
+    case 'empty': {
+      const hasNearby = agents.some(
+        (a) => chebyshevDistance(claimPos, a) <= 2
+      );
+      return { valid: true, verified: !hasNearby };
+    }
+    case 'agents': {
+      const hasAgent = agents.some(
+        (a) => a.x === claim.x && a.y === claim.y
+      );
+      return { valid: true, verified: hasAgent };
+    }
+    default:
+      return { valid: true, verified: undefined };
+  }
 }

@@ -14,6 +14,29 @@ export const Route = createFileRoute('/agent/$id')({
   component: AgentProfilePage,
 });
 
+/** Map temperament value (-3..+3) to a human-readable label */
+function temperamentLabel(value: number | undefined): string {
+  if (value == null) return '?';
+  if (value <= -2) return 'Very Low';
+  if (value === -1) return 'Low';
+  if (value === 0) return 'Neutral';
+  if (value === 1) return 'High';
+  return 'Very High';
+}
+
+/** Inline bar that shows a value from -3..+3 mapped to 0..100% */
+function TemperamentBar({ value }: { value: number | undefined }) {
+  const pct = value != null ? ((value + 3) / 6) * 100 : 50;
+  return (
+    <div className="h-2 w-full rounded-full bg-muted">
+      <div
+        className="h-2 rounded-full bg-primary transition-all"
+        style={{ width: `${pct}%` }}
+      />
+    </div>
+  );
+}
+
 function AgentProfilePage() {
   const { id } = Route.useParams();
   const agentId = BigInt(id);
@@ -215,6 +238,98 @@ function AgentProfilePage() {
           </CardContent>
         </Card>
       </div>
+
+      {/* Personality & Reputation — available after schema update */}
+      {(agent as Record<string, unknown>).aggression != null && (
+        <div className="mt-4 grid gap-4 md:grid-cols-2">
+          <Card className="md:col-span-2">
+            <CardHeader>
+              <CardTitle className="text-sm">Personality</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="space-y-2">
+                  {(
+                    [
+                      ['Aggression', 'aggression'],
+                      ['Trust', 'trust'],
+                      ['Curiosity', 'curiosity'],
+                      ['Generosity', 'generosity'],
+                      ['Sociability', 'sociability'],
+                    ] as const
+                  ).map(([label, key]) => {
+                    const val = (agent as Record<string, number>)[key];
+                    return (
+                      <div key={key}>
+                        <div className="flex items-center justify-between text-sm">
+                          <span className="text-muted-foreground">{label}</span>
+                          <span className="font-mono text-xs">
+                            {temperamentLabel(val)}
+                          </span>
+                        </div>
+                        <TemperamentBar value={val} />
+                      </div>
+                    );
+                  })}
+                </div>
+                <dl className="grid grid-cols-2 gap-2 text-sm">
+                  <dt className="text-muted-foreground">Primary Value</dt>
+                  <dd className="font-mono capitalize">
+                    {(agent as Record<string, string>).primaryValue ?? '?'}
+                  </dd>
+                  <dt className="text-muted-foreground">Secondary Value</dt>
+                  <dd className="font-mono capitalize">
+                    {(agent as Record<string, string>).secondaryValue ?? '?'}
+                  </dd>
+                  <dt className="text-muted-foreground">Drive</dt>
+                  <dd className="font-mono capitalize">
+                    {(agent as Record<string, string>).drive ?? '?'}
+                  </dd>
+                </dl>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-sm">Reputation</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <dl className="grid grid-cols-2 gap-2 text-sm">
+                <dt className="text-muted-foreground">Betrayals</dt>
+                <dd className="font-mono">
+                  {(agent as Record<string, number>).betrayalCount ?? 0}
+                </dd>
+                <dt className="text-muted-foreground">Gifts Received (Unique)</dt>
+                <dd className="font-mono">
+                  {(agent as Record<string, number>).giftsReceivedUnique ?? 0}
+                </dd>
+                <dt className="text-muted-foreground">Honest Signals</dt>
+                <dd className="font-mono">
+                  {(agent as Record<string, number>).honestSignals ?? 0}
+                </dd>
+                <dt className="text-muted-foreground">Dishonest Signals</dt>
+                <dd className="font-mono">
+                  {(agent as Record<string, number>).dishonestSignals ?? 0}
+                </dd>
+              </dl>
+            </CardContent>
+          </Card>
+
+          {(agent as Record<string, string>).memoryPrompt && (
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-sm">Memory Prompt</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <p className="whitespace-pre-wrap text-xs text-muted-foreground">
+                  {(agent as Record<string, string>).memoryPrompt}
+                </p>
+              </CardContent>
+            </Card>
+          )}
+        </div>
+      )}
 
       <div className="mt-6 flex gap-3">
         {!isDead && (

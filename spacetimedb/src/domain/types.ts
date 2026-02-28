@@ -89,3 +89,70 @@ export type AgentAction =
   | ActionSignal
   | ActionBreed
   | ActionGift;
+
+// ── Personality & Identity ──
+
+export type TemperamentAxis =
+  | 'aggression'
+  | 'trust'
+  | 'curiosity'
+  | 'generosity'
+  | 'sociability';
+
+export interface Temperament {
+  aggression: number; // -3 to +3
+  trust: number;
+  curiosity: number;
+  generosity: number;
+  sociability: number;
+}
+
+export type Value =
+  | 'survival'
+  | 'legacy'
+  | 'dominance'
+  | 'knowledge'
+  | 'community'
+  | 'wealth'
+  | 'glory';
+
+export type Drive =
+  | 'wanderlust'
+  | 'nesting'
+  | 'stalking'
+  | 'scavenging'
+  | 'preaching'
+  | 'mimicry';
+
+export interface PersonalitySeed {
+  temperament: Temperament;
+  primaryValue: Value;
+  secondaryValue: Value;
+  drive: Drive;
+}
+
+// ── Signal Claims ──
+
+export type SignalClaimType = 'food' | 'danger' | 'empty' | 'agents';
+
+export interface SignalClaim {
+  type: SignalClaimType;
+  x: number;
+  y: number;
+}
+
+// ── Reputation ──
+
+export interface ReputationData {
+  betrayalCount: number;
+  giftsGivenUnique: number;
+  giftsReceivedUnique: number;
+  honestSignals: number;
+  dishonestSignals: number;
+}
+
+export interface GiftLogEntry {
+  fromId: bigint;
+  toId: bigint;
+  tick: bigint;
+}

@@ -57,6 +57,22 @@ const agent = table(
     offspringCount: t.u32(),
     territoryScore: t.u32(),
     continentId: t.u64(),
+    // Personality — temperament axes (-3 to +3)
+    aggression: t.i32(),
+    trust: t.i32(),
+    curiosity: t.i32(),
+    generosity: t.i32(),
+    sociability: t.i32(),
+    // Personality — values and drive
+    primaryValue: t.string(),
+    secondaryValue: t.string(),
+    drive: t.string(),
+    memoryPrompt: t.string(),
+    // Reputation counters
+    betrayalCount: t.u32(),
+    giftsReceivedUnique: t.u32(),
+    honestSignals: t.u32(),
+    dishonestSignals: t.u32(),
   }
 );
 
@@ -90,6 +106,21 @@ const deadAgent = table(
     giftsGivenCount: t.u32(),
     offspringCount: t.u32(),
     finalEnergy: t.i32(),
+    // Personality — frozen at death
+    aggression: t.i32(),
+    trust: t.i32(),
+    curiosity: t.i32(),
+    generosity: t.i32(),
+    sociability: t.i32(),
+    primaryValue: t.string(),
+    secondaryValue: t.string(),
+    drive: t.string(),
+    memoryPrompt: t.string(),
+    // Reputation — frozen at death
+    betrayalCount: t.u32(),
+    giftsReceivedUnique: t.u32(),
+    honestSignals: t.u32(),
+    dishonestSignals: t.u32(),
   }
 );
 
@@ -147,6 +178,11 @@ const signal = table(
     y: t.i32(),
     radius: t.i32(),
     tick: t.u64(),
+    // Structured signal claims for reputation tracking
+    claimType: t.string().optional(),
+    claimX: t.i32().optional(),
+    claimY: t.i32().optional(),
+    claimVerified: t.bool().optional(),
   }
 );
 
@@ -334,37 +370,27 @@ import { toChunk } from './domain/spatial';
 import { generateOriginIsland } from './domain/world-generation';
 import { generateIslandName } from './domain/world-names';
 import { selectSpawnRegion, selectSpawnTile } from './domain/spawn-balancing';
-import { parseAction, groupActionsByType } from './domain/tick';
-import { resolveMove } from './domain/movement';
-import { calculateDamage, applyDamage, canAttack } from './domain/combat';
+import { parseAction } from './domain/tick';
+import type { TileData, TileType } from './domain/types';
+import { generatePersonalitySeed, assembleMemoryPrompt } from './domain/personality';
 import {
-  applyPassiveDecay,
-  applyAttackCost,
-  applySignalCost,
-  applyBreedCost,
-  addEnergy,
-  hasEnoughEnergy,
-  getMovementCost,
-} from './domain/energy';
-import { canForage, calculateForageYield, resolveForageContention } from './domain/forage';
-import { resolveRest } from './domain/rest';
-import { validateSignal } from './domain/signal';
-import { validateGift, resolveGift } from './domain/gift';
-import { isDead, calculateCarrion, determineCauseOfDeath } from './domain/death';
-import { canBreed, inheritGenes, calculateOffspringStats } from './domain/breeding';
-import { getDayNight } from './domain/day-night';
-import { getSeason, calculateFoodRespawnDelay } from './domain/seasons';
-import {
-  calculateDensity,
-  shouldExpand,
-  shouldContract,
-  selectExpansionType,
-  growContinent as growContinentDomain,
-  emergeIsland as emergeIslandDomain,
-  selectTilesForContraction,
-} from './domain/world-generation';
-import type { TileData, TileType, Direction } from './domain/types';
-import type { Rng } from './domain/rng';
+  buildTickState,
+  resolveMoves,
+  resolveAttacks,
+  resolveForaging,
+  resolveRests,
+  resolveSignals,
+  resolveGifts,
+  resolveBreeding,
+  applyPassiveEnergyDecay,
+  advanceFoodRespawns,
+  processDeaths,
+  updateDayNightCycle,
+  updateSeasonCycle,
+  updateWorldSize,
+  clearPendingActions,
+  finalizeWorldState,
+} from './tick';
 
 // ============================================================
 // Lifecycle Hooks
@@ -513,6 +539,32 @@ export const register_agent = spacetimedb.reducer(
 
     const chunk = toChunk(spawnPos.x, spawnPos.y);
 
+    // Determine spawn tile type for personality biome bias
+    const spawnTile = regionTiles.find(
+      (t2) => t2.x === spawnPos.x && t2.y === spawnPos.y
+    );
+    const spawnBiome = (spawnTile?.tileType ?? 'plains') as TileType;
+
+    // Generate personality seed
+    const [personality, rng6] = generatePersonalitySeed(spawnBiome, rng);
+    rng = rng6;
+
+    // Assemble memory prompt
+    const memoryPrompt = assembleMemoryPrompt(
+      {
+        id: 0n,
+        name,
+        generation: 0,
+        temperament: personality.temperament,
+        primaryValue: personality.primaryValue,
+        secondaryValue: personality.secondaryValue,
+        drive: personality.drive,
+      },
+      undefined,
+      undefined,
+      spawnBiome
+    );
+
     // Insert agent
     ctx.db.agent.insert({
       id: 0n,
@@ -539,6 +591,21 @@ export const register_agent = spacetimedb.reducer(
       offspringCount: 0,
       territoryScore: 0,
       continentId: BigInt(regionId),
+      // Personality
+      aggression: personality.temperament.aggression,
+      trust: personality.temperament.trust,
+      curiosity: personality.temperament.curiosity,
+      generosity: personality.temperament.generosity,
+      sociability: personality.temperament.sociability,
+      primaryValue: personality.primaryValue,
+      secondaryValue: personality.secondaryValue,
+      drive: personality.drive,
+      memoryPrompt,
+      // Reputation counters — start at 0
+      betrayalCount: 0,
+      giftsReceivedUnique: 0,
+      honestSignals: 0,
+      dishonestSignals: 0,
     });
 
     // Update continent agent count
@@ -593,719 +660,30 @@ export const tick_update = spacetimedb.reducer(
     const ws = ctx.db.worldState.id.find(0n);
     if (!ws) return;
 
-    let rng: Rng = createRng(Number(ws.rngSeed));
-    const currentTick = ws.currentTick;
-    const nextTick = currentTick + 1n;
-
-    // ─── Collect agents and parse actions ───
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    type AgentRow = any;
-
-    const allAgents: AgentRow[] = [];
-    const agentsWithActions: Array<{ agent: AgentRow; action: ReturnType<typeof parseAction> }> = [];
-
-    for (const a of ctx.db.agent.iter()) {
-      allAgents.push(a);
-      if (a.pendingAction) {
-        const action = parseAction(a.pendingAction);
-        if (action) {
-          agentsWithActions.push({ agent: a, action });
-        }
-      }
-    }
-
-    // Group actions by type
-    const actionGroups = groupActionsByType(
-      agentsWithActions.map((entry) => ({
-        agentId: Number(entry.agent.id),
-        action: entry.action!,
-      }))
-    );
-
-    // Build agent lookup map
-    const agentById = new Map<string, AgentRow>();
-    for (const a of allAgents) {
-      agentById.set(a.id.toString(), a);
-    }
-
-    // Collect all tiles for spatial queries
-    const allTiles: Array<any> = [];
-    for (const tileRow of ctx.db.tile.iter()) {
-      allTiles.push(tileRow);
-    }
-
-    // Track damage dealt this tick (for simultaneous combat)
-    const damageDealt = new Map<string, number>();
-    // Track last attacker for cause of death
-    const lastAttacker = new Map<string, bigint>();
-
-    // ─── 1. Resolve Move actions ───
-    const moveActions = actionGroups['move'] || [];
-    for (const entry of moveActions) {
-      const a = agentById.get(entry.agentId.toString());
-      if (!a) continue;
-
-      const tileDatas: TileData[] = allTiles.map((tRow: any) => ({
-        x: tRow.x as number,
-        y: tRow.y as number,
-        tileType: tRow.tileType as TileType,
-        foodAvailable: tRow.foodAvailable as boolean,
-        carrionEnergy: tRow.carrionEnergy as number,
-      }));
-
-      const direction = (entry.action as { action: string; direction: string }).direction as Direction;
-      const newPos = resolveMove(
-        { x: a.x, y: a.y },
-        direction,
-        a.speed,
-        tileDatas
-      );
-
-      if (newPos.x !== a.x || newPos.y !== a.y) {
-        const chunk = toChunk(newPos.x, newPos.y);
-        // Find tile type at new position for movement cost
-        const destTile = allTiles.find((tRow: any) => tRow.x === newPos.x && tRow.y === newPos.y);
-        const moveCost = destTile ? getMovementCost(destTile.tileType as TileType) : 1;
-
-        const updated = { ...a, x: newPos.x, y: newPos.y, chunkX: chunk.chunkX, chunkY: chunk.chunkY, energy: a.energy - moveCost };
-        ctx.db.agent.id.update(updated);
-        agentById.set(a.id.toString(), updated);
-      }
-    }
-
-    // ─── 2. Resolve Attack actions ───
-    const attackActions = actionGroups['attack'] || [];
-    for (const entry of attackActions) {
-      const a = agentById.get(entry.agentId.toString());
-      if (!a) continue;
-
-      const targetId = (entry.action as { action: string; targetId: bigint }).targetId;
-      const target = agentById.get(targetId.toString());
-      if (!target) continue;
-
-      if (!canAttack({ x: a.x, y: a.y }, { x: target.x, y: target.y })) continue;
-      if (!hasEnoughEnergy(a.energy, 3)) continue;
-
-      const damage = calculateDamage(a.strength);
-
-      // Accumulate damage (simultaneous)
-      const prevDamage = damageDealt.get(targetId.toString()) || 0;
-      damageDealt.set(targetId.toString(), prevDamage + damage);
-      lastAttacker.set(targetId.toString(), a.id);
-
-      // Deduct attack energy cost
-      const updatedAttacker = { ...a, energy: applyAttackCost(a.energy) };
-      ctx.db.agent.id.update(updatedAttacker);
-      agentById.set(a.id.toString(), updatedAttacker);
-
-      // Insert combat event
-      ctx.db.combatEvent.insert({
-        id: 0n,
-        tick: currentTick,
-        attackerId: a.id,
-        attackerName: a.name,
-        defenderId: target.id,
-        defenderName: target.name,
-        damage,
-        attackerStrength: a.strength,
-        defenderStrength: target.strength,
-        x: target.x,
-        y: target.y,
-      });
-    }
-
-    // Apply accumulated combat damage simultaneously
-    for (const [targetIdStr, totalDamage] of damageDealt) {
-      const target = agentById.get(targetIdStr);
-      if (!target) continue;
-
-      const newHealth = applyDamage(target.health, totalDamage);
-      const updated = { ...target, health: newHealth };
-      ctx.db.agent.id.update(updated);
-      agentById.set(targetIdStr, updated);
-    }
-
-    // ─── 3. Resolve Forage actions ───
-    const forageActions = actionGroups['forage'] || [];
-    // Group foragers by tile position
-    const foragersByTile = new Map<string, Array<{ agentId: string; agent: AgentRow }>>();
-    for (const entry of forageActions) {
-      const a = agentById.get(entry.agentId.toString());
-      if (!a) continue;
-      const key = `${a.x},${a.y}`;
-      const group = foragersByTile.get(key) || [];
-      group.push({ agentId: entry.agentId.toString(), agent: a });
-      foragersByTile.set(key, group);
-    }
-
-    for (const [posKey, foragers] of foragersByTile) {
-      const [px, py] = posKey.split(',').map(Number);
-      const tileRow = allTiles.find((tRow: any) => tRow.x === px && tRow.y === py);
-      if (!tileRow) continue;
-
-      const td: TileData = {
-        x: tileRow.x,
-        y: tileRow.y,
-        tileType: tileRow.tileType as TileType,
-        foodAvailable: tileRow.foodAvailable as boolean,
-        carrionEnergy: tileRow.carrionEnergy as number,
-      };
-
-      if (!canForage(td)) continue;
-
-      const [totalYield, rng1] = calculateForageYield(rng, td);
-      rng = rng1;
-
-      const [shares, rng2] = resolveForageContention(foragers.length, totalYield, rng);
-      rng = rng2;
-
-      for (let i = 0; i < foragers.length; i++) {
-        const f = agentById.get(foragers[i].agentId);
-        if (!f) continue;
-        const updated = { ...f, energy: addEnergy(f.energy, shares[i]) };
-        ctx.db.agent.id.update(updated);
-        agentById.set(foragers[i].agentId, updated);
-      }
-
-      // Deplete food/carrion on tile
-      if (td.carrionEnergy > 0) {
-        ctx.db.tile.id.update({ ...tileRow, carrionEnergy: 0 });
-      } else if (td.foodAvailable) {
-        const season = getSeason(Number(currentTick));
-        const respawnDelay = calculateFoodRespawnDelay(30, season);
-        ctx.db.tile.id.update({
-          ...tileRow,
-          foodAvailable: false,
-          foodRespawnTick: nextTick + BigInt(respawnDelay),
-        });
-      }
-    }
-
-    // ─── 4. Resolve Rest actions ───
-    const restActions = actionGroups['rest'] || [];
-    for (const entry of restActions) {
-      const a = agentById.get(entry.agentId.toString());
-      if (!a) continue;
-
-      const tileRow = allTiles.find((tRow: any) => tRow.x === a.x && tRow.y === a.y);
-      const tileType = tileRow ? (tileRow.tileType as TileType) : 'plains';
-
-      const { newEnergy, newHealth } = resolveRest(a.energy, a.health, tileType);
-      const updated = { ...a, energy: newEnergy, health: newHealth };
-      ctx.db.agent.id.update(updated);
-      agentById.set(entry.agentId.toString(), updated);
-    }
-
-    // ─── 5. Resolve Signal actions ───
-    const signalActions = actionGroups['signal'] || [];
-    for (const entry of signalActions) {
-      const a = agentById.get(entry.agentId.toString());
-      if (!a) continue;
-
-      const sig = entry.action as { action: string; message: string; radius: number };
-      const validation = validateSignal(sig.message, sig.radius, a.vision);
-      if (!validation.valid) continue;
-      if (!hasEnoughEnergy(a.energy, 2)) continue;
-
-      // Deduct signal cost
-      const updated = { ...a, energy: applySignalCost(a.energy) };
-      ctx.db.agent.id.update(updated);
-      agentById.set(entry.agentId.toString(), updated);
-
-      // Insert signal event
-      ctx.db.signal.insert({
-        id: 0n,
-        senderId: a.id,
-        senderCharisma: a.charisma,
-        message: sig.message,
-        x: a.x,
-        y: a.y,
-        radius: sig.radius,
-        tick: currentTick,
-      });
-    }
-
-    // ─── 6. Resolve Gift actions ───
-    const giftActions = actionGroups['gift'] || [];
-    for (const entry of giftActions) {
-      const a = agentById.get(entry.agentId.toString());
-      if (!a) continue;
-
-      const giftData = entry.action as { action: string; targetId: bigint; amount: number };
-      const target = agentById.get(giftData.targetId.toString());
-      if (!target) continue;
-
-      const validation = validateGift(giftData.amount, a.energy);
-      if (!validation.valid) continue;
-
-      const { newSenderEnergy, newRecipientEnergy } = resolveGift(
-        a.energy,
-        target.energy,
-        giftData.amount
-      );
-
-      const updatedSender = { ...a, energy: newSenderEnergy, giftsGivenCount: a.giftsGivenCount + 1 };
-      ctx.db.agent.id.update(updatedSender);
-      agentById.set(entry.agentId.toString(), updatedSender);
-
-      const updatedTarget = { ...target, energy: newRecipientEnergy };
-      ctx.db.agent.id.update(updatedTarget);
-      agentById.set(giftData.targetId.toString(), updatedTarget);
-
-      // Update or create gift log
-      let existingLog = null;
-      for (const log of ctx.db.giftLog.iter()) {
-        if (log.giverId === a.id && log.receiverId === giftData.targetId) {
-          existingLog = log;
-          break;
-        }
-      }
-
-      if (existingLog) {
-        ctx.db.giftLog.id.update({
-          ...existingLog,
-          totalGifted: existingLog.totalGifted + giftData.amount,
-        });
-      } else {
-        ctx.db.giftLog.insert({
-          id: 0n,
-          giverId: a.id,
-          receiverId: giftData.targetId,
-          firstGiftTick: currentTick,
-          totalGifted: giftData.amount,
-        });
-      }
-    }
-
-    // ─── 7. Resolve Breed actions ───
-    const breedActions = actionGroups['breed'] || [];
-    const breedPairs = new Set<string>();
-
-    for (const entry of breedActions) {
-      const a = agentById.get(entry.agentId.toString());
-      if (!a) continue;
-
-      const breedData = entry.action as { action: string; partnerId: bigint };
-      const partner = agentById.get(breedData.partnerId.toString());
-      if (!partner) continue;
-
-      // Check mutual targeting
-      const pairKey = [a.id.toString(), partner.id.toString()].sort().join('-');
-      if (breedPairs.has(pairKey)) continue;
-
-      // Check if partner is also trying to breed with this agent
-      const partnerBreedAction = breedActions.find(
-        (e) => e.agentId === Number(partner.id) &&
-          (e.action as { partnerId: bigint }).partnerId === a.id
-      );
-
-      const mutual = !!partnerBreedAction;
-
-      if (!canBreed(
-        { energy: a.energy, position: { x: a.x, y: a.y } },
-        { energy: partner.energy, position: { x: partner.x, y: partner.y } },
-        mutual
-      )) continue;
-
-      breedPairs.add(pairKey);
-
-      // Inherit genes
-      const [genes, rng1] = inheritGenes(
-        { strength: a.strength, speed: a.speed, vision: a.vision, charisma: a.charisma },
-        { strength: partner.strength, speed: partner.speed, vision: partner.vision, charisma: partner.charisma },
-        rng
-      );
-      rng = rng1;
-
-      const stats = calculateOffspringStats(a.generation, partner.generation);
-      const chunk = toChunk(a.x, a.y);
-
-      // Deduct breed cost from both parents
-      const updatedA = { ...a, energy: applyBreedCost(a.energy), offspringCount: a.offspringCount + 1 };
-      ctx.db.agent.id.update(updatedA);
-      agentById.set(a.id.toString(), updatedA);
-
-      const updatedPartner = { ...partner, energy: applyBreedCost(partner.energy), offspringCount: partner.offspringCount + 1 };
-      ctx.db.agent.id.update(updatedPartner);
-      agentById.set(partner.id.toString(), updatedPartner);
-
-      // Create offspring name from parent names
-      const [nameIdx, rng2] = nextInt(rng, 0, 999);
-      rng = rng2;
-      const parentBaseName = a.name.split('-')[0] || a.name;
-      const offspringName = `${parentBaseName}-G${stats.generation}-${nameIdx}`;
-
-      // Insert offspring
-      const offspring = ctx.db.agent.insert({
-        id: 0n,
-        name: offspringName,
-        x: a.x,
-        y: a.y,
-        chunkX: chunk.chunkX,
-        chunkY: chunk.chunkY,
-        energy: stats.energy,
-        health: stats.health,
-        strength: genes.strength,
-        speed: genes.speed,
-        vision: genes.vision,
-        charisma: genes.charisma,
-        bornTick: nextTick,
-        generation: stats.generation,
-        parentAId: a.id,
-        parentBId: partner.id,
-        controllerId: a.controllerId,
-        pendingAction: undefined,
-        lastActionTick: 0n,
-        kills: 0,
-        giftsGivenCount: 0,
-        offspringCount: 0,
-        territoryScore: 0,
-        continentId: a.continentId,
-      });
-
-      agentById.set(offspring.id.toString(), offspring);
-
-      // Insert birth event
-      ctx.db.birthEvent.insert({
-        id: 0n,
-        tick: currentTick,
-        offspringId: offspring.id,
-        offspringName: offspringName,
-        parentAId: a.id,
-        parentAName: a.name,
-        parentBId: partner.id,
-        parentBName: partner.name,
-        generation: stats.generation,
-        x: a.x,
-        y: a.y,
-      });
-    }
-
-    // ─── 8. Apply passive energy decay ───
-    for (const [id, a] of agentById) {
-      const decayed = applyPassiveDecay(a.energy);
-      let newEnergy = decayed;
-
-      // Additional shallow water cost
-      const tileRow = allTiles.find((tRow: any) => tRow.x === a.x && tRow.y === a.y);
-      if (tileRow && tileRow.tileType === 'shallow_water') {
-        newEnergy -= 1;
-      }
-
-      if (newEnergy !== a.energy) {
-        const updated = { ...a, energy: newEnergy };
-        ctx.db.agent.id.update(updated);
-        agentById.set(id, updated);
-      }
-    }
-
-    // ─── 9. Advance food respawn timers ───
-    for (const tileRow of allTiles) {
-      if (!tileRow.foodAvailable && tileRow.tileType === 'forest' && tileRow.foodRespawnTick > 0n) {
-        if (nextTick >= tileRow.foodRespawnTick) {
-          ctx.db.tile.id.update({ ...tileRow, foodAvailable: true, foodRespawnTick: 0n });
-        }
-      }
-    }
-
-    // ─── 10. Death check ───
-    let deathCount = 0;
-    const agentsToRemove: string[] = [];
-
-    for (const [id, a] of agentById) {
-      if (isDead(a.energy, a.health)) {
-        const carrion = calculateCarrion(Math.max(0, a.energy));
-        const attacker = lastAttacker.get(id);
-        const cause = determineCauseOfDeath(
-          a.energy,
-          a.health,
-          attacker ? Number(attacker) : undefined
-        );
-
-        // Place carrion on tile
-        if (carrion > 0) {
-          const tileRow = allTiles.find((tRow: any) => tRow.x === a.x && tRow.y === a.y);
-          if (tileRow) {
-            ctx.db.tile.id.update({
-              ...tileRow,
-              carrionEnergy: tileRow.carrionEnergy + carrion,
-            });
-          }
-        }
-
-        // Credit kills to attacker
-        if (attacker) {
-          const attackerAgent = agentById.get(attacker.toString());
-          if (attackerAgent) {
-            const updated = { ...attackerAgent, kills: attackerAgent.kills + 1 };
-            ctx.db.agent.id.update(updated);
-            agentById.set(attacker.toString(), updated);
-          }
-        }
-
-        // Move to dead_agent
-        ctx.db.deadAgent.insert({
-          id: a.id,
-          name: a.name,
-          x: a.x,
-          y: a.y,
-          strength: a.strength,
-          speed: a.speed,
-          vision: a.vision,
-          charisma: a.charisma,
-          bornTick: a.bornTick,
-          deathTick: nextTick,
-          causeOfDeath: cause,
-          ticksSurvived: nextTick - a.bornTick,
-          generation: a.generation,
-          parentAId: a.parentAId,
-          parentBId: a.parentBId,
-          controllerId: a.controllerId,
-          kills: a.kills,
-          giftsGivenCount: a.giftsGivenCount,
-          offspringCount: a.offspringCount,
-          finalEnergy: a.energy,
-        });
-
-        // Insert death event
-        ctx.db.deathEvent.insert({
-          id: 0n,
-          tick: currentTick,
-          agentId: a.id,
-          agentName: a.name,
-          causeOfDeath: cause,
-          x: a.x,
-          y: a.y,
-          ticksSurvived: nextTick - a.bornTick,
-          carrionDropped: carrion,
-        });
-
-        // Delete from agent table
-        ctx.db.agent.id.delete(a.id);
-        agentsToRemove.push(id);
-        deathCount++;
-
-        // Update continent agent count
-        const cont = ctx.db.continent.id.find(a.continentId);
-        if (cont && cont.agentCount > 0) {
-          ctx.db.continent.id.update({ ...cont, agentCount: cont.agentCount - 1 });
-        }
-      }
-    }
-
-    // Remove dead agents from lookup
-    for (const id of agentsToRemove) {
-      agentById.delete(id);
-    }
-
-    // ─── 11. Day/Night cycle ───
-    const prevDayNight = ws.dayNight;
-    const newDayNight = getDayNight(Number(nextTick));
-    if (newDayNight !== prevDayNight) {
-      ctx.db.cycleEvent.insert({
-        id: 0n,
-        tick: nextTick,
-        cycleType: 'day_night',
-        newValue: newDayNight,
-        message: newDayNight === 'night' ? 'Night has fallen.' : 'Dawn breaks.',
-      });
-    }
-
-    // ─── 12. Season cycle ───
-    const prevSeason = ws.season;
-    const newSeason = getSeason(Number(nextTick));
-    if (newSeason !== prevSeason) {
-      const seasonMessages: Record<string, string> = {
-        spring: 'Spring has arrived. Food regrowth returns to normal.',
-        summer: 'Summer is here. Food regrowth is doubled.',
-        autumn: 'Autumn has come. Food regrowth returns to normal.',
-        winter: 'Winter has begun. Food regrowth halved.',
-      };
-      ctx.db.cycleEvent.insert({
-        id: 0n,
-        tick: nextTick,
-        cycleType: 'season',
-        newValue: newSeason,
-        message: seasonMessages[newSeason] || `Season changed to ${newSeason}.`,
-      });
-    }
-
-    // ─── 13. World expansion/contraction (every 100 ticks) ───
-    if (Number(nextTick) % 100 === 0) {
-      const aliveCount = agentById.size;
-      let habitableTiles = 0;
-      for (const _tileRow of allTiles) {
-        habitableTiles++;
-      }
-
-      const density = calculateDensity(aliveCount, habitableTiles);
-
-      if (shouldExpand(density)) {
-        const [expansionType, rng1] = selectExpansionType(rng);
-        rng = rng1;
-
-        if (expansionType === 'grow') {
-          // Find continent with highest density
-          let bestCont = null;
-          let bestDensity = -1;
-          for (const c of ctx.db.continent.iter()) {
-            if (c.tileCount === 0) continue;
-            const d = c.agentCount / c.tileCount;
-            if (d > bestDensity) {
-              bestDensity = d;
-              bestCont = c;
-            }
-          }
-
-          if (bestCont) {
-            const contTiles: TileData[] = [];
-            for (const tileRow of allTiles) {
-              if (tileRow.continentId === bestCont.id) {
-                contTiles.push({
-                  x: tileRow.x, y: tileRow.y,
-                  tileType: tileRow.tileType as TileType,
-                  foodAvailable: tileRow.foodAvailable,
-                  carrionEnergy: tileRow.carrionEnergy,
-                });
-              }
-            }
-
-            const [newTiles, rng2] = growContinentDomain(contTiles, rng);
-            rng = rng2;
-
-            for (const td of newTiles) {
-              const chunk = toChunk(td.x, td.y);
-              ctx.db.tile.insert({
-                id: 0n, x: td.x, y: td.y,
-                chunkX: chunk.chunkX, chunkY: chunk.chunkY,
-                tileType: td.tileType, foodAvailable: td.foodAvailable,
-                foodRespawnTick: 0n, carrionEnergy: 0,
-                continentId: bestCont.id, createdTick: nextTick,
-              });
-            }
-
-            ctx.db.continent.id.update({
-              ...bestCont,
-              tileCount: bestCont.tileCount + newTiles.length,
-            });
-
-            if (newTiles.length > 0) {
-              ctx.db.worldChangeEvent.insert({
-                id: 0n, tick: nextTick,
-                changeType: 'grow', tilesAffected: newTiles.length,
-                message: `${bestCont.name} has grown by ${newTiles.length} tiles.`,
-              });
-            }
-          }
-        } else {
-          // Emerge new island
-          const existingTileData: TileData[] = allTiles.map((tRow: any) => ({
-            x: tRow.x, y: tRow.y,
-            tileType: tRow.tileType as TileType,
-            foodAvailable: tRow.foodAvailable,
-            carrionEnergy: tRow.carrionEnergy,
-          }));
-
-          const [newTiles, rng2] = emergeIslandDomain(existingTileData, rng);
-          rng = rng2;
-
-          if (newTiles.length > 0) {
-            const [islandName, rng3] = generateIslandName(rng);
-            rng = rng3;
-
-            const newContinent = ctx.db.continent.insert({
-              id: 0n, name: islandName, createdTick: nextTick,
-              tileCount: newTiles.length, agentCount: 0,
-              originX: newTiles[0].x, originY: newTiles[0].y,
-            });
-
-            for (const td of newTiles) {
-              const chunk = toChunk(td.x, td.y);
-              ctx.db.tile.insert({
-                id: 0n, x: td.x, y: td.y,
-                chunkX: chunk.chunkX, chunkY: chunk.chunkY,
-                tileType: td.tileType, foodAvailable: td.foodAvailable,
-                foodRespawnTick: 0n, carrionEnergy: 0,
-                continentId: newContinent.id, createdTick: nextTick,
-              });
-            }
-
-            ctx.db.worldChangeEvent.insert({
-              id: 0n, tick: nextTick,
-              changeType: 'emerge', tilesAffected: newTiles.length,
-              message: `A new island has emerged: ${islandName}!`,
-            });
-          }
-        }
-      } else if (shouldContract(density)) {
-        // Contract: remove newest coastal tiles
-        const tilesWithAge = allTiles.map((tRow: any) => ({
-          x: tRow.x as number,
-          y: tRow.y as number,
-          tileType: tRow.tileType as TileType,
-          foodAvailable: tRow.foodAvailable as boolean,
-          carrionEnergy: tRow.carrionEnergy as number,
-          createdTick: Number(tRow.createdTick),
-          continentId: Number(tRow.continentId),
-        }));
-
-        const continentInfos = [];
-        for (const c of ctx.db.continent.iter()) {
-          continentInfos.push({
-            id: Number(c.id),
-            tileCount: c.tileCount,
-            isOrigin: c.createdTick === 0n,
-          });
-        }
-
-        const toRemove = selectTilesForContraction(tilesWithAge, continentInfos, 30);
-
-        for (const removeTile of toRemove) {
-          const tileRow = allTiles.find(
-            (tRow: any) => tRow.x === removeTile.x && tRow.y === removeTile.y
-          );
-          if (tileRow) {
-            ctx.db.tile.id.delete(tileRow.id);
-
-            const cont = ctx.db.continent.id.find(BigInt(removeTile.continentId));
-            if (cont && cont.tileCount > 0) {
-              ctx.db.continent.id.update({ ...cont, tileCount: cont.tileCount - 1 });
-            }
-          }
-        }
-
-        if (toRemove.length > 0) {
-          ctx.db.worldChangeEvent.insert({
-            id: 0n, tick: nextTick,
-            changeType: 'contract', tilesAffected: toRemove.length,
-            message: `The world has contracted. ${toRemove.length} tiles lost to the sea.`,
-          });
-        }
-      }
-    }
-
-    // ─── 14. Clear pending actions ───
-    for (const [id, a] of agentById) {
-      if (a.pendingAction) {
-        const updated = { ...a, pendingAction: undefined };
-        ctx.db.agent.id.update(updated);
-        agentById.set(id, updated);
-      }
-    }
-
-    // ─── 15. Finalize: update world state ───
-    const [seedVal, _rngFinal] = nextInt(rng, 0, 2147483647);
-
-    ctx.db.worldState.id.update({
-      ...ws,
-      currentTick: nextTick,
-      dayNight: newDayNight,
-      season: newSeason,
-      totalAgentsAlive: ws.totalAgentsAlive - deathCount,
-      rngSeed: BigInt(seedVal),
-    });
-
-    // ─── 16. Re-schedule next tick ───
+    const state = buildTickState(ctx, ws);
+
+    // ─── Action resolution ───
+    resolveMoves(ctx, state);
+    resolveAttacks(ctx, state);
+    resolveForaging(ctx, state);
+    resolveRests(ctx, state);
+    resolveSignals(ctx, state);
+    resolveGifts(ctx, state);
+    resolveBreeding(ctx, state);
+
+    // ─── World simulation ───
+    applyPassiveEnergyDecay(ctx, state);
+    advanceFoodRespawns(ctx, state);
+    processDeaths(ctx, state);
+    updateDayNightCycle(ctx, state);
+    updateSeasonCycle(ctx, state);
+    updateWorldSize(ctx, state);
+
+    // ─── Finalize ───
+    clearPendingActions(ctx, state);
+    finalizeWorldState(ctx, state);
+
+    // Re-schedule next tick
     ctx.db.tickSchedule.insert({
       scheduledId: 0n,
       scheduledAt: ScheduleAt.time(
