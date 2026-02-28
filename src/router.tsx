@@ -52,6 +52,14 @@ const onConnect = (conn: DbConnection, identity: Identity, token: string) => {
       'SELECT * FROM dead_agent',
       'SELECT * FROM gift_log',
       'SELECT * FROM global_stats',
+      // Agent-first tables
+      'SELECT * FROM agent_observation',
+      'SELECT * FROM contract',
+      'SELECT * FROM referral',
+      'SELECT * FROM skill_listing',
+      'SELECT * FROM skill_purchase',
+      'SELECT * FROM publishable_event',
+      'SELECT * FROM world_summary',
     ]);
 
   // Subscribe to event tables (received via onInsert only — never populate cache)
