@@ -48,7 +48,11 @@ export function EventLog() {
 
     setEvents((prev) => {
       const transient = prev.filter((e) => e.type !== 'persistent');
-      return [...persistent.slice(-20), ...transient].slice(-MAX_EVENTS);
+      const next = [...persistent.slice(-20), ...transient].slice(-MAX_EVENTS);
+      // Return prev if unchanged to avoid infinite re-renders when
+      // useSpacetimeDBQuery returns a new [] reference while loading
+      if (next.length === 0 && prev.length === 0) return prev;
+      return next;
     });
   }, [worldEvents]);
 
