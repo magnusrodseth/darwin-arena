@@ -1,5 +1,5 @@
-import { Container, Graphics } from 'pixi.js';
-import { TILE_COLORS, FOOD_GLOW, CARRION_COLOR } from '@/lib/colors';
+import { Container, Graphics, Text, TextStyle } from 'pixi.js';
+import { FOOD_GLOW, CARRION_COLOR } from '@/lib/colors';
 
 const TILE_SIZE = 16;
 
@@ -12,12 +12,29 @@ export interface TileData {
   carrionEnergy: number;
 }
 
+// Emoji tiles for each terrain type
+const TILE_EMOJI: Record<string, string> = {
+  grass: '🟩',
+  plains: '🟩',
+  forest: '🌲',
+  water: '🌊',
+  shallow_water: '💧',
+  cave: '⛰️',
+  mountain: '⛰️',
+  desert: '🟨',
+};
+
+const EMOJI_STYLE = new TextStyle({
+  fontSize: TILE_SIZE,
+  align: 'center',
+});
+
 /**
  * Renders a chunk of 16x16 tiles as a single Container.
- * Each tile is a colored rectangle based on its tileType.
+ * Each tile is rendered as an emoji based on its tileType.
  */
 export class ChunkContainer extends Container {
-  private tileGraphics = new Map<string, Graphics>();
+  private tileGraphics = new Map<string, Container>();
 
   constructor(
     public readonly chunkX: number,
@@ -40,34 +57,34 @@ export class ChunkContainer extends Container {
       const localY = tile.y - this.chunkY * 16;
       const key = `${localX},${localY}`;
 
-      const g = new Graphics();
-      const baseColor = TILE_COLORS[tile.tileType] ?? 0x333333;
-      g.rect(localX * TILE_SIZE, localY * TILE_SIZE, TILE_SIZE, TILE_SIZE);
-      g.fill(baseColor);
+      const container = new Container();
+      container.position.set(localX * TILE_SIZE, localY * TILE_SIZE);
+
+      // Tile emoji
+      const emoji = TILE_EMOJI[tile.tileType] ?? '❓';
+      const text = new Text({ text: emoji, style: EMOJI_STYLE });
+      text.anchor.set(0.5, 0.5);
+      text.position.set(TILE_SIZE / 2, TILE_SIZE / 2);
+      container.addChild(text);
 
       // Food glow overlay
       if (tile.foodAvailable) {
-        g.rect(
-          localX * TILE_SIZE + 2,
-          localY * TILE_SIZE + 2,
-          TILE_SIZE - 4,
-          TILE_SIZE - 4,
-        );
-        g.fill({ color: FOOD_GLOW, alpha: 0.3 });
+        const glow = new Graphics();
+        glow.rect(2, 2, TILE_SIZE - 4, TILE_SIZE - 4);
+        glow.fill({ color: FOOD_GLOW, alpha: 0.3 });
+        container.addChild(glow);
       }
 
       // Carrion indicator
       if (tile.carrionEnergy > 0) {
-        g.circle(
-          localX * TILE_SIZE + TILE_SIZE / 2,
-          localY * TILE_SIZE + TILE_SIZE / 2,
-          3,
-        );
-        g.fill({ color: CARRION_COLOR, alpha: 0.6 });
+        const carrion = new Graphics();
+        carrion.circle(TILE_SIZE / 2, TILE_SIZE / 2, 3);
+        carrion.fill({ color: CARRION_COLOR, alpha: 0.6 });
+        container.addChild(carrion);
       }
 
-      this.addChild(g);
-      this.tileGraphics.set(key, g);
+      this.addChild(container);
+      this.tileGraphics.set(key, container);
     }
   }
 
@@ -82,31 +99,31 @@ export class ChunkContainer extends Container {
       this.removeChild(existing);
     }
 
-    const g = new Graphics();
-    const baseColor = TILE_COLORS[tile.tileType] ?? 0x333333;
-    g.rect(localX * TILE_SIZE, localY * TILE_SIZE, TILE_SIZE, TILE_SIZE);
-    g.fill(baseColor);
+    const container = new Container();
+    container.position.set(localX * TILE_SIZE, localY * TILE_SIZE);
+
+    // Tile emoji
+    const emoji = TILE_EMOJI[tile.tileType] ?? '❓';
+    const text = new Text({ text: emoji, style: EMOJI_STYLE });
+    text.anchor.set(0.5, 0.5);
+    text.position.set(TILE_SIZE / 2, TILE_SIZE / 2);
+    container.addChild(text);
 
     if (tile.foodAvailable) {
-      g.rect(
-        localX * TILE_SIZE + 2,
-        localY * TILE_SIZE + 2,
-        TILE_SIZE - 4,
-        TILE_SIZE - 4,
-      );
-      g.fill({ color: FOOD_GLOW, alpha: 0.3 });
+      const glow = new Graphics();
+      glow.rect(2, 2, TILE_SIZE - 4, TILE_SIZE - 4);
+      glow.fill({ color: FOOD_GLOW, alpha: 0.3 });
+      container.addChild(glow);
     }
 
     if (tile.carrionEnergy > 0) {
-      g.circle(
-        localX * TILE_SIZE + TILE_SIZE / 2,
-        localY * TILE_SIZE + TILE_SIZE / 2,
-        3,
-      );
-      g.fill({ color: CARRION_COLOR, alpha: 0.6 });
+      const carrion = new Graphics();
+      carrion.circle(TILE_SIZE / 2, TILE_SIZE / 2, 3);
+      carrion.fill({ color: CARRION_COLOR, alpha: 0.6 });
+      container.addChild(carrion);
     }
 
-    this.addChild(g);
-    this.tileGraphics.set(key, g);
+    this.addChild(container);
+    this.tileGraphics.set(key, container);
   }
 }

@@ -1,5 +1,4 @@
 import { Container, Graphics, Text, TextStyle } from 'pixi.js';
-import { agentColor, NPC_COLORS } from '@/lib/colors';
 
 const TILE_SIZE = 16;
 const HEALTH_BAR_WIDTH = 14;
@@ -22,7 +21,7 @@ export interface AgentData {
 
 interface AgentSprite {
   container: Container;
-  body: Graphics;
+  body: Text; // Changed from Graphics to Text for emoji support
   healthBar: Graphics;
   label: Text;
   lastX: number;
@@ -45,6 +44,20 @@ const NPC_LABEL_STYLE = new TextStyle({
   fontFamily: 'monospace',
   align: 'center',
 });
+
+const EMOJI_STYLE = new TextStyle({
+  fontSize: 14,
+  align: 'center',
+});
+
+// Emoji mapping for agents
+const AGENT_EMOJI: Record<string | 'player', string> = {
+  player: '👤',
+  predator: '🐺',
+  scavenger: '🦅',
+  hive: '🐝',
+  grazer: '🐑',
+};
 
 /**
  * Manages rendering of agent sprites on the map.
@@ -120,7 +133,8 @@ export class AgentRenderer {
   /** Set whether to render as dots (far zoom) or full sprites (close zoom) */
   setDotMode(dotMode: boolean) {
     for (const sprite of this.sprites.values()) {
-      sprite.body.scale.set(dotMode ? 0.5 : 1);
+      // Scale emoji or show smaller version
+      sprite.body.scale.set(dotMode ? 0.6 : 1);
       sprite.healthBar.visible = !dotMode;
     }
   }
@@ -128,67 +142,11 @@ export class AgentRenderer {
   private createAgentSprite(agent: AgentData): AgentSprite {
     const cont = new Container();
     const isNpc = !!agent.npcType;
-    const color = isNpc
-      ? (NPC_COLORS[agent.npcType!] ?? 0x888888)
-      : agentColor(agent.generation, agent.id);
-    const alpha = isNpc ? 0.85 : 1.0;
 
-    // Body — shape depends on NPC type
-    const body = new Graphics();
-    switch (agent.npcType) {
-      case 'predator': {
-        // Diamond (45-degree rotated square)
-        const r = 5;
-        body.moveTo(0, -r);
-        body.lineTo(r, 0);
-        body.lineTo(0, r);
-        body.lineTo(-r, 0);
-        body.closePath();
-        body.fill({ color, alpha });
-        body.stroke({ color: 0x000000, width: 1 });
-        break;
-      }
-      case 'scavenger': {
-        // Triangle
-        const r = 4;
-        body.moveTo(0, -r);
-        body.lineTo(r, r);
-        body.lineTo(-r, r);
-        body.closePath();
-        body.fill({ color, alpha });
-        body.stroke({ color: 0x000000, width: 1 });
-        break;
-      }
-      case 'hive': {
-        // Hexagon
-        const r = 4;
-        for (let i = 0; i < 6; i++) {
-          const angle = (Math.PI / 3) * i - Math.PI / 6;
-          const px = r * Math.cos(angle);
-          const py = r * Math.sin(angle);
-          if (i === 0) body.moveTo(px, py);
-          else body.lineTo(px, py);
-        }
-        body.closePath();
-        body.fill({ color, alpha });
-        body.stroke({ color: 0x000000, width: 1 });
-        break;
-      }
-      case 'grazer': {
-        // Smaller circle
-        body.circle(0, 0, 4);
-        body.fill({ color, alpha });
-        body.stroke({ color: 0x000000, width: 1 });
-        break;
-      }
-      default: {
-        // Player — standard circle
-        body.circle(0, 0, 6);
-        body.fill(color);
-        body.stroke({ color: 0x000000, width: 1 });
-        break;
-      }
-    }
+    // Body — emoji based on agent type
+    const emoji = isNpc ? (AGENT_EMOJI[agent.npcType!] ?? '❓') : AGENT_EMOJI.player;
+    const body = new Text({ text: emoji, style: EMOJI_STYLE });
+    body.anchor.set(0.5, 0.5);
     cont.addChild(body);
 
     // Health bar

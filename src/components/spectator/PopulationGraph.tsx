@@ -80,17 +80,15 @@ export function PopulationGraph({ currentPopulation, season }: PopulationGraphPr
       else ctx.lineTo(x, y);
     }
     ctx.stroke();
-
-    // Current value label
-    ctx.fillStyle = '#ffffff';
-    ctx.font = '10px monospace';
-    ctx.fillText(`${currentPopulation}`, 4, 12);
-  }, [dataPoints, seasonMarkers, currentPopulation]);
+  }, [dataPoints, seasonMarkers]);
 
   return (
     <div className="rounded border border-border bg-background/80 p-1 backdrop-blur">
-      <div className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-        Population
+      <div className="mb-1 flex items-center justify-between">
+        <span className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+          Population
+        </span>
+        <span className="font-mono text-xs font-semibold text-foreground">{currentPopulation}</span>
       </div>
       <canvas ref={canvasRef} width={GRAPH_WIDTH} height={GRAPH_HEIGHT} />
     </div>
