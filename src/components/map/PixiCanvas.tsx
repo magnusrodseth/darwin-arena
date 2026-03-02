@@ -7,11 +7,14 @@ import { EffectRenderer } from './EffectRenderer';
 import { OverlayRenderer } from './OverlayRenderer';
 import type { TileData } from './TileRenderer';
 
+const TILE_SIZE = 16;
+
 interface PixiCanvasProps {
   tiles: TileData[];
   agents: AgentData[];
   dayNight: string;
   season: string;
+  onTileHover?: (tile: TileData | null) => void;
 }
 
 /**
@@ -22,7 +25,7 @@ interface PixiCanvasProps {
  * - Effect layer for transient visual effects
  * - Day/night and season overlays
  */
-export function PixiCanvas({ tiles, agents, dayNight, season }: PixiCanvasProps) {
+export function PixiCanvas({ tiles, agents, dayNight, season, onTileHover }: PixiCanvasProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const appRef = useRef<Application | null>(null);
   const viewportRef = useRef<Viewport | null>(null);
@@ -31,6 +34,11 @@ export function PixiCanvas({ tiles, agents, dayNight, season }: PixiCanvasProps)
   const effectRendererRef = useRef<EffectRenderer | null>(null);
   const overlayRendererRef = useRef<OverlayRenderer | null>(null);
   const readyRef = useRef(false);
+  const onTileHoverRef = useRef(onTileHover);
+  const tileMapRef = useRef<Map<string, TileData>>(new Map());
+
+  // Keep callback ref in sync
+  onTileHoverRef.current = onTileHover;
 
   // Initialize PixiJS application
   useEffect(() => {
@@ -115,6 +123,21 @@ export function PixiCanvas({ tiles, agents, dayNight, season }: PixiCanvasProps)
           effectRenderer.tick(dtMs);
         });
 
+        // Tile hover tracking
+        const onPointerMove = (event: { global: { x: number; y: number } }) => {
+          const world = viewport.toWorld(event.global.x, event.global.y);
+          const tileX = Math.floor(world.x / TILE_SIZE);
+          const tileY = Math.floor(world.y / TILE_SIZE);
+          const key = `${tileX},${tileY}`;
+          const tile = tileMapRef.current.get(key) ?? null;
+          onTileHoverRef.current?.(tile);
+        };
+        const onPointerLeave = () => {
+          onTileHoverRef.current?.(null);
+        };
+        viewport.on('pointermove', onPointerMove);
+        viewport.on('pointerleave', onPointerLeave);
+
         readyRef.current = true;
       });
 
@@ -143,6 +166,13 @@ export function PixiCanvas({ tiles, agents, dayNight, season }: PixiCanvasProps)
 
   // Update tiles when data changes
   useEffect(() => {
+    // Always keep tileMap in sync (even before pixi is ready)
+    const map = new Map<string, TileData>();
+    for (const t of tiles) {
+      map.set(`${t.x},${t.y}`, t);
+    }
+    tileMapRef.current = map;
+
     if (!readyRef.current || !chunkManagerRef.current || !viewportRef.current)
       return;
     chunkManagerRef.current.setAllTiles(tiles);

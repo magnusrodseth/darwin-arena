@@ -17,6 +17,7 @@ import { LeaderboardPanel } from '@/components/spectator/LeaderboardPanel';
 import { AgentInspector } from '@/components/spectator/AgentInspector';
 import { Minimap } from '@/components/spectator/Minimap';
 import { PopulationGraph } from '@/components/spectator/PopulationGraph';
+import { TileInfoPanel } from '@/components/spectator/TileInfoPanel';
 
 export const Route = createFileRoute('/watch')({
   component: WatchPage,
@@ -30,6 +31,7 @@ function WatchPage() {
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [sidebarTab, setSidebarTab] = useState<SidebarTab>('events');
   const [selectedAgentId, setSelectedAgentId] = useState<bigint | null>(null);
+  const [hoveredTile, setHoveredTile] = useState<TileData | null>(null);
 
   const [tileRows] = useSpacetimeDBQuery(tables.tile);
   const [agentRows] = useSpacetimeDBQuery(tables.agent);
@@ -126,6 +128,7 @@ function WatchPage() {
             agents={agents}
             dayNight={dayNight}
             season={season}
+            onTileHover={setHoveredTile}
           />
         </Suspense>
 
@@ -158,6 +161,13 @@ function WatchPage() {
           <span className="mx-2 text-muted-foreground">|</span>
           <span>{world?.totalAgentsAlive ?? 0} agents</span>
         </div>
+
+        {/* Tile info overlay — top-right */}
+        {hoveredTile && (
+          <div className="absolute right-4 top-4">
+            <TileInfoPanel tile={hoveredTile} />
+          </div>
+        )}
 
         {/* Agent inspector — bottom panel */}
         {selectedAgent && (
