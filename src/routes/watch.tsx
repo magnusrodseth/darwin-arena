@@ -1,10 +1,14 @@
 import { createFileRoute } from '@tanstack/react-router';
-import { useMemo, useRef, useEffect, useState, useCallback } from 'react';
+import { lazy, Suspense, useMemo, useRef, useEffect, useState, useCallback } from 'react';
 import { useSpacetimeDBQuery } from 'spacetimedb/tanstack';
 import { tables } from '@/module_bindings';
-import { PixiCanvas, type PixiCanvasElement } from '@/components/map/PixiCanvas';
+import type { PixiCanvasElement } from '@/components/map/PixiCanvas';
 import type { TileData } from '@/components/map/TileRenderer';
 import type { AgentData } from '@/components/map/AgentRenderer';
+
+const PixiCanvas = lazy(() =>
+  import('@/components/map/PixiCanvas').then((m) => ({ default: m.PixiCanvas }))
+);
 import { eventStore } from '@/lib/event-store';
 import { EventLog } from '@/components/spectator/EventLog';
 import { SignalStream } from '@/components/spectator/SignalStream';
@@ -108,12 +112,20 @@ function WatchPage() {
     <div className="flex h-[calc(100vh-4rem)]">
       {/* Main map area */}
       <div className="relative flex-1" ref={canvasRef}>
-        <PixiCanvas
-          tiles={tiles}
-          agents={agents}
-          dayNight={dayNight}
-          season={season}
-        />
+        <Suspense
+          fallback={
+            <div className="flex h-full w-full items-center justify-center text-muted-foreground">
+              Loading map...
+            </div>
+          }
+        >
+          <PixiCanvas
+            tiles={tiles}
+            agents={agents}
+            dayNight={dayNight}
+            season={season}
+          />
+        </Suspense>
 
         {/* Minimap overlay — bottom-left */}
         <div className="absolute bottom-4 left-4">

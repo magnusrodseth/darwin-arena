@@ -8,10 +8,6 @@ export default defineConfig({
   server: {
     port: 5173,
   },
-  ssr: {
-    // pixi-viewport is CJS — force Vite to bundle it so named exports work
-    noExternal: ['pixi-viewport', 'pixi.js'],
-  },
   optimizeDeps: {
     include: ['pixi-viewport', 'pixi.js'],
   },
