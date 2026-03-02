@@ -68,9 +68,9 @@ When multiple agents interact in the same tick, conflicts are resolved in this o
 ## Passive Effects (Applied Every Tick)
 
 - **Energy decay:** -1 energy per tick, always. This is the survival clock.
-- **Resource respawn:** food tiles regenerate on a per-tile timer (20–40 ticks for forest, modified by season).
+- **Resource respawn:** food tiles regenerate on a per-tile timer (base 50 ticks for forest, modified by season: ~33 in summer, ~167 in winter). Only ~30% of forest tiles start with food.
 - **Day/night cycle:** 100 ticks of day, 100 ticks of night. During night, all agents' vision is halved (rounded down, minimum 1).
-- **Seasonal cycle:** every 1000 ticks, the season advances (Spring → Summer → Autumn → Winter → Spring). Winter halves food respawn rates. Summer doubles them.
+- **Seasonal cycle:** every 1000 ticks, the season advances (Spring → Summer → Autumn → Winter → Spring). Winter drastically slows food respawn (0.3x multiplier). Summer speeds it up (1.5x multiplier). Spring (0.8x) and Autumn (0.6x) are intermediate.
 
 ## Death
 
@@ -85,12 +85,12 @@ On death:
 
 ## Seasonal Cycle Detail
 
-| Season | Duration | Food Respawn Rate | Special Effect |
-|--------|----------|-------------------|----------------|
-| Spring | 1000 ticks | Normal (base rate) | New land growth events more likely |
-| Summer | 1000 ticks | 2x base rate | Population booms, abundance |
-| Autumn | 1000 ticks | Normal (base rate) | — |
-| Winter | 1000 ticks | 0.5x base rate | Resource scarcity, forces conflict and migration |
+| Season | Duration | Food Respawn Multiplier | Effective Delay (base 50 ticks) | Special Effect |
+|--------|----------|------------------------|--------------------------------|----------------|
+| Spring | 1000 ticks | 0.8x | ~62 ticks | New land growth events more likely |
+| Summer | 1000 ticks | 1.5x | ~33 ticks | Best foraging season, population growth |
+| Autumn | 1000 ticks | 0.6x | ~83 ticks | Food slowing, stockpile period |
+| Winter | 1000 ticks | 0.3x | ~167 ticks | Extreme scarcity, forces conflict and migration |
 
 A full year is 4000 ticks (approximately 5 hours 33 minutes of real time at 5 seconds/tick).
 

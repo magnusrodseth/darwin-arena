@@ -19,8 +19,20 @@ export function LeaderboardPanel() {
 
   const currentTick = worldStates.length > 0 ? worldStates[0].currentTick : 0n;
 
+  // NPC fauna population counts
+  const faunaCounts = useMemo(() => {
+    const counts: Record<string, number> = {};
+    for (const a of agents) {
+      if (a.npcType) {
+        counts[a.npcType] = (counts[a.npcType] || 0) + 1;
+      }
+    }
+    return counts;
+  }, [agents]);
+
   const sorted = useMemo(() => {
-    const list = [...agents];
+    // Filter out NPCs from player rankings
+    const list = agents.filter(a => !a.npcType);
     switch (category) {
       case 'survival':
         list.sort((a, b) => Number(currentTick - a.bornTick) - Number(currentTick - b.bornTick));
@@ -101,6 +113,23 @@ export function LeaderboardPanel() {
           </ol>
         )}
       </div>
+      {/* Fauna stats */}
+      {Object.keys(faunaCounts).length > 0 && (
+        <div className="border-t border-border px-3 py-2">
+          <h4 className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+            Fauna
+          </h4>
+          <div className="flex flex-wrap gap-2 text-xs">
+            {Object.entries(faunaCounts)
+              .sort(([, a], [, b]) => b - a)
+              .map(([type, count]) => (
+                <span key={type} className="capitalize text-muted-foreground">
+                  {type}: <span className="font-mono text-foreground">{count}</span>
+                </span>
+              ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

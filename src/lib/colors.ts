@@ -30,6 +30,14 @@ function hslToHex(h: number, s: number, l: number): number {
   return (f(0) << 16) | (f(8) << 8) | f(4);
 }
 
+/** NPC archetype colors */
+export const NPC_COLORS: Record<string, number> = {
+  grazer: 0x55aa55,
+  predator: 0xcc3333,
+  scavenger: 0x997744,
+  hive: 0xddaa22,
+};
+
 /** Day/night overlay alpha */
 export const NIGHT_ALPHA = 0.35;
 

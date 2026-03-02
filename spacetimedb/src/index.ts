@@ -73,6 +73,9 @@ const agent = table(
     giftsReceivedUnique: t.u32(),
     honestSignals: t.u32(),
     dishonestSignals: t.u32(),
+    // NPC fauna fields
+    npcType: t.string().optional(),
+    hiveId: t.u64().optional(),
   }
 );
 
@@ -121,6 +124,9 @@ const deadAgent = table(
     giftsReceivedUnique: t.u32(),
     honestSignals: t.u32(),
     dishonestSignals: t.u32(),
+    // NPC fauna fields
+    npcType: t.string().optional(),
+    hiveId: t.u64().optional(),
   }
 );
 
@@ -391,6 +397,8 @@ import {
   clearPendingActions,
   finalizeWorldState,
 } from './tick';
+import { computeNpcActions } from './tick/npc-ai';
+import { manageNpcPopulation } from './tick/npc-spawn';
 
 // ============================================================
 // Lifecycle Hooks
@@ -606,6 +614,9 @@ export const register_agent = spacetimedb.reducer(
       giftsReceivedUnique: 0,
       honestSignals: 0,
       dishonestSignals: 0,
+      // Player agents have no NPC type
+      npcType: undefined,
+      hiveId: undefined,
     });
 
     // Update continent agent count
@@ -662,6 +673,9 @@ export const tick_update = spacetimedb.reducer(
 
     const state = buildTickState(ctx, ws);
 
+    // ─── NPC AI (before action resolution) ───
+    computeNpcActions(ctx, state);
+
     // ─── Action resolution ───
     resolveMoves(ctx, state);
     resolveAttacks(ctx, state);
@@ -675,6 +689,7 @@ export const tick_update = spacetimedb.reducer(
     applyPassiveEnergyDecay(ctx, state);
     advanceFoodRespawns(ctx, state);
     processDeaths(ctx, state);
+    manageNpcPopulation(ctx, state);
     updateDayNightCycle(ctx, state);
     updateSeasonCycle(ctx, state);
     updateWorldSize(ctx, state);

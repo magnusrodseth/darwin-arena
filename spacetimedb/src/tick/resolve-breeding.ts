@@ -142,6 +142,14 @@ export function resolveBreeding(ctx: TickCtx, state: TickState): void {
       birthBiome
     );
 
+    // Propagate NPC type: only if both parents are same NPC type
+    const offspringNpcType =
+      a.npcType && partner.npcType && a.npcType === partner.npcType
+        ? a.npcType
+        : undefined;
+    const offspringHiveId =
+      offspringNpcType === 'hive' ? (a.hiveId ?? partner.hiveId) : undefined;
+
     // Insert offspring
     const offspring = ctx.db.agent.insert({
       id: 0n,
@@ -183,6 +191,9 @@ export function resolveBreeding(ctx: TickCtx, state: TickState): void {
       giftsReceivedUnique: 0,
       honestSignals: 0,
       dishonestSignals: 0,
+      // NPC fauna
+      npcType: offspringNpcType,
+      hiveId: offspringHiveId,
     });
 
     state.agentById.set(offspring.id.toString(), offspring);

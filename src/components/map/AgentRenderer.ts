@@ -1,5 +1,5 @@
 import { Container, Graphics, Text, TextStyle } from 'pixi.js';
-import { agentColor } from '@/lib/colors';
+import { agentColor, NPC_COLORS } from '@/lib/colors';
 
 const TILE_SIZE = 16;
 const HEALTH_BAR_WIDTH = 14;
@@ -17,6 +17,7 @@ export interface AgentData {
   vision: number;
   charisma: number;
   generation: number;
+  npcType?: string;
 }
 
 interface AgentSprite {
@@ -34,6 +35,13 @@ interface AgentSprite {
 const LABEL_STYLE = new TextStyle({
   fontSize: 6,
   fill: 0xffffff,
+  fontFamily: 'monospace',
+  align: 'center',
+});
+
+const NPC_LABEL_STYLE = new TextStyle({
+  fontSize: 5,
+  fill: 0x999999,
   fontFamily: 'monospace',
   align: 'center',
 });
@@ -92,7 +100,7 @@ export class AgentRenderer {
   tick(dt: number) {
     for (const sprite of this.sprites.values()) {
       if (sprite.interpT < 1) {
-        sprite.interpT = Math.min(1, sprite.interpT + dt * 0.2);
+        sprite.interpT = Math.min(1, sprite.interpT + dt / 400);
         const t = smoothstep(sprite.interpT);
         const x = lerp(sprite.lastX, sprite.targetX, t);
         const y = lerp(sprite.lastY, sprite.targetY, t);
@@ -119,13 +127,68 @@ export class AgentRenderer {
 
   private createAgentSprite(agent: AgentData): AgentSprite {
     const cont = new Container();
-    const color = agentColor(agent.generation, agent.id);
+    const isNpc = !!agent.npcType;
+    const color = isNpc
+      ? (NPC_COLORS[agent.npcType!] ?? 0x888888)
+      : agentColor(agent.generation, agent.id);
+    const alpha = isNpc ? 0.85 : 1.0;
 
-    // Body — filled circle
+    // Body — shape depends on NPC type
     const body = new Graphics();
-    body.circle(0, 0, 6);
-    body.fill(color);
-    body.stroke({ color: 0x000000, width: 1 });
+    switch (agent.npcType) {
+      case 'predator': {
+        // Diamond (45-degree rotated square)
+        const r = 5;
+        body.moveTo(0, -r);
+        body.lineTo(r, 0);
+        body.lineTo(0, r);
+        body.lineTo(-r, 0);
+        body.closePath();
+        body.fill({ color, alpha });
+        body.stroke({ color: 0x000000, width: 1 });
+        break;
+      }
+      case 'scavenger': {
+        // Triangle
+        const r = 4;
+        body.moveTo(0, -r);
+        body.lineTo(r, r);
+        body.lineTo(-r, r);
+        body.closePath();
+        body.fill({ color, alpha });
+        body.stroke({ color: 0x000000, width: 1 });
+        break;
+      }
+      case 'hive': {
+        // Hexagon
+        const r = 4;
+        for (let i = 0; i < 6; i++) {
+          const angle = (Math.PI / 3) * i - Math.PI / 6;
+          const px = r * Math.cos(angle);
+          const py = r * Math.sin(angle);
+          if (i === 0) body.moveTo(px, py);
+          else body.lineTo(px, py);
+        }
+        body.closePath();
+        body.fill({ color, alpha });
+        body.stroke({ color: 0x000000, width: 1 });
+        break;
+      }
+      case 'grazer': {
+        // Smaller circle
+        body.circle(0, 0, 4);
+        body.fill({ color, alpha });
+        body.stroke({ color: 0x000000, width: 1 });
+        break;
+      }
+      default: {
+        // Player — standard circle
+        body.circle(0, 0, 6);
+        body.fill(color);
+        body.stroke({ color: 0x000000, width: 1 });
+        break;
+      }
+    }
     cont.addChild(body);
 
     // Health bar
@@ -134,8 +197,9 @@ export class AgentRenderer {
     healthBar.y = -9;
     cont.addChild(healthBar);
 
-    // Name label
-    const label = new Text({ text: agent.name.substring(0, 10), style: LABEL_STYLE });
+    // Name label — NPC uses smaller gray style
+    const labelStyle = isNpc ? NPC_LABEL_STYLE : LABEL_STYLE;
+    const label = new Text({ text: agent.name.substring(0, 10), style: labelStyle });
     label.anchor.set(0.5, 0);
     label.y = 8;
     label.visible = false; // only visible at close zoom

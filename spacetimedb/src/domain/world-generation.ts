@@ -37,11 +37,19 @@ export function generateOriginIsland(rng: Rng): [TileData[], Rng] {
       const [tileType, rng2] = selectBiome(currentRng, dist);
       currentRng = rng2;
 
+      // Only ~30% of forest tiles start with food for scarcity
+      let foodAvailable = false;
+      if (tileType === 'forest') {
+        const [foodRoll, rng3] = nextFloat(currentRng);
+        currentRng = rng3;
+        foodAvailable = foodRoll < 0.3;
+      }
+
       tiles.push({
         x,
         y,
         tileType,
-        foodAvailable: tileType === 'forest',
+        foodAvailable,
         carrionEnergy: 0,
       });
     }
@@ -168,11 +176,19 @@ export function growContinent(
     );
     currentRng = rng4;
 
+    // Only ~30% of forest tiles start with food for scarcity
+    let foodAvailable = false;
+    if (biome === 'forest') {
+      const [foodRoll, rng5] = nextFloat(currentRng);
+      currentRng = rng5;
+      foodAvailable = foodRoll < 0.3;
+    }
+
     const tile: TileData = {
       x: pos.x,
       y: pos.y,
       tileType: biome,
-      foodAvailable: biome === 'forest',
+      foodAvailable,
       carrionEnergy: 0,
     };
 
@@ -285,11 +301,18 @@ export function emergeIsland(
   const [centerBiome, rng3] = selectBiome(currentRng, 0.5);
   currentRng = rng3;
 
+  let centerFood = false;
+  if (centerBiome === 'forest') {
+    const [foodRoll, rng3b] = nextFloat(currentRng);
+    currentRng = rng3b;
+    centerFood = foodRoll < 0.3;
+  }
+
   tiles.push({
     x: center.x,
     y: center.y,
     tileType: centerBiome,
-    foodAvailable: centerBiome === 'forest',
+    foodAvailable: centerFood,
     carrionEnergy: 0,
   });
   tileSet.add(centerKey);
@@ -324,11 +347,18 @@ export function emergeIsland(
     const [biome, rng6] = selectBiome(currentRng, distFromCenter / maxRadius);
     currentRng = rng6;
 
+    let foodAvail = false;
+    if (biome === 'forest') {
+      const [foodRoll, rng7] = nextFloat(currentRng);
+      currentRng = rng7;
+      foodAvail = foodRoll < 0.3;
+    }
+
     tiles.push({
       x: pos.x,
       y: pos.y,
       tileType: biome,
-      foodAvailable: biome === 'forest',
+      foodAvailable: foodAvail,
       carrionEnergy: 0,
     });
     tileSet.add(key);

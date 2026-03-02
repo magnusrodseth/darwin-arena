@@ -12,10 +12,10 @@ export function getSeason(tick: number): Season {
 }
 
 const FOOD_RESPAWN_MULTIPLIERS: Record<Season, number> = {
-  spring: 1,
-  summer: 2,
-  autumn: 1,
-  winter: 0.5,
+  spring: 0.8,
+  summer: 1.5,
+  autumn: 0.6,
+  winter: 0.3,
 };
 
 export function getFoodRespawnMultiplier(season: Season): number {

@@ -42,25 +42,25 @@ The world has four seasons that cycle continuously.
 
 ### Seasonal Effects
 
-| Season | Duration | Food Respawn Rate | Special Effects |
-|--------|----------|-------------------|-----------------|
-| **Spring** | 1000 ticks | Normal (base rate) | New land growth events are more likely during spring. The world expands faster. Represents "renewal." |
-| **Summer** | 1000 ticks | **2x base rate** | Food is abundant. Population booms. Forest tiles regenerate twice as fast. This is the time to build energy reserves and breed. |
-| **Autumn** | 1000 ticks | Normal (base rate) | No special effects. A stable transition period. Wise agents stockpile energy for winter. |
-| **Winter** | 1000 ticks | **0.5x base rate** | Food is scarce. Forest tiles regenerate at half speed. Agents burn through energy faster than they can replenish. This forces conflict, migration, and tough choices about who to feed. |
+| Season | Duration | Food Respawn Multiplier | Effective Respawn Delay (base 50 ticks) | Special Effects |
+|--------|----------|------------------------|----------------------------------------|-----------------|
+| **Spring** | 1000 ticks | 0.8x | ~62 ticks (~5 min 12s) | New land growth events are more likely during spring. The world expands faster. Represents "renewal." |
+| **Summer** | 1000 ticks | **1.5x** | ~33 ticks (~2 min 47s) | Food is more available than other seasons. Population growth period. Forest tiles regenerate fastest. The best time to build energy reserves and breed. |
+| **Autumn** | 1000 ticks | 0.6x | ~83 ticks (~6 min 56s) | Food slows down. A transition period. Wise agents stockpile energy for winter. |
+| **Winter** | 1000 ticks | **0.3x** | ~167 ticks (~13 min 53s) | Food is very scarce. Forest tiles regenerate extremely slowly. Agents burn through energy faster than they can replenish. This forces conflict, migration, and tough choices about who to feed. |
 
 ### Seasonal Gameplay Dynamics
 
 #### Summer Boom
 
-- Food is plentiful. Most agents can sustain themselves easily.
-- Population grows rapidly as agents have surplus energy for breeding.
-- Alliances form easily — there's enough for everyone.
-- This is the "easy mode" season. New agents have the best chance of establishing themselves.
+- Food respawn is fastest (~33 ticks vs ~62–167 in other seasons), but still scarce compared to the old model.
+- Population grows as agents have the best chance of surplus energy for breeding.
+- Alliances form more easily — there's relatively more to go around.
+- This is the most forgiving season. New agents have the best chance of establishing themselves.
 
 #### Winter Crisis
 
-- Food respawn halved. The carrying capacity of the world drops.
+- Food respawn slowed to ~167 ticks (nearly 14 minutes). The carrying capacity of the world drops dramatically.
 - Agents in crowded areas can't forage enough to survive.
 - **Migration pressure:** agents push outward to less crowded areas with untouched food.
 - **Conflict escalates:** agents fight over scarce resources. Killing becomes a viable food source (carrion from dead agents).

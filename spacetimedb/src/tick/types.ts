@@ -50,6 +50,9 @@ export interface AgentRow {
   giftsReceivedUnique: number;
   honestSignals: number;
   dishonestSignals: number;
+  // NPC fauna
+  npcType: string | undefined;
+  hiveId: bigint | undefined;
 }
 
 /** Matches the `tile` table row shape. */

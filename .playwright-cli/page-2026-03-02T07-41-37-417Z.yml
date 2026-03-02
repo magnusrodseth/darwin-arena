@@ -1,0 +1,31 @@
+- generic [active] [ref=e1]:
+  - banner [ref=e2]:
+    - navigation [ref=e3]:
+      - link "Darwin Arena" [ref=e4] [cursor=pointer]:
+        - /url: /
+      - generic [ref=e5]:
+        - link "Home" [ref=e6] [cursor=pointer]:
+          - /url: /
+        - link "Watch" [ref=e7] [cursor=pointer]:
+          - /url: /watch
+        - link "Leaderboard" [ref=e8] [cursor=pointer]:
+          - /url: /leaderboard
+        - link "Play" [ref=e9] [cursor=pointer]:
+          - /url: /play
+        - link "Docs" [ref=e10] [cursor=pointer]:
+          - /url: /docs
+  - generic [ref=e11]:
+    - paragraph [ref=e12]: "tiles: 0, agents: 0"
+    - generic [ref=e14]: Population
+    - generic [ref=e16]:
+      - heading "Event Log" [level=3] [ref=e17]
+      - paragraph [ref=e19]: No events yet.
+    - generic [ref=e20]:
+      - heading "Leaderboard" [level=3] [ref=e21]
+      - generic [ref=e22]:
+        - button "Survival" [ref=e23]
+        - button "Kills" [ref=e24]
+        - button "Gifts" [ref=e25]
+        - button "Territory" [ref=e26]
+        - button "Lineage" [ref=e27]
+      - paragraph [ref=e29]: No agents yet.

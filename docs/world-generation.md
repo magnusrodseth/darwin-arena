@@ -9,7 +9,7 @@ The world does not have a fixed size. It grows organically with the agent popula
 | Tile Type | Traversable | Forageable | Special Properties |
 |-----------|-------------|------------|--------------------|
 | **Plains** | Yes | No | Standard movement cost (1 energy). Open terrain, fast travel. |
-| **Forest** | Yes | Yes | Yields 5–15 energy when foraged. Food respawns every 20–40 ticks (modified by season). |
+| **Forest** | Yes | Yes | Yields 5–15 energy when foraged. Only ~30% of forest tiles start with food (scarcity model). Food respawns on a base delay of 50 ticks, modified by season (33 ticks in summer, 167 ticks in winter). |
 | **Water** | No | No | Impassable barrier. Shapes geography, creates coastlines and chokepoints. |
 | **Shallow Water** | Yes | No | Passable but costly: 2 energy/tick while on these tiles. Cannot forage. Forms naturally between close landmasses. |
 | **Cave** | Yes | No | Resting here restores 2x health (5 energy → 6 health instead of 3). Defensible positions. Rare. |
@@ -74,7 +74,7 @@ When two landmasses grow close to each other (within 10 tiles of water between t
 
 As a continent grows outward, its center becomes the oldest land. The system uses tile age to evolve biomes:
 
-- **New land (recently generated, outer edges):** Lush forest, abundant food, no caves. Fertile frontier territory.
+- **New land (recently generated, outer edges):** Forest-heavy, but only ~30% of forest tiles have food initially. Fertile frontier territory.
 - **Medium-age land (middle ring):** Mix of forest, plains, and occasional caves. Balanced resources.
 - **Old land (center, first generated):** Depleted resources, but mountains and caves have formed. Defensible, established territory. Think "old world."
 

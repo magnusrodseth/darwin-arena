@@ -66,6 +66,7 @@ function WatchPage() {
         vision: a.vision,
         charisma: a.charisma,
         generation: a.generation,
+        npcType: a.npcType ?? undefined,
       })),
     [agentRows],
   );
@@ -189,6 +190,7 @@ function WatchPage() {
                 kills: selectedAgent.kills,
                 giftsGivenCount: selectedAgent.giftsGivenCount,
                 offspringCount: selectedAgent.offspringCount,
+                npcType: selectedAgent.npcType ?? undefined,
               }}
               currentTick={currentTick}
               onFollow={handleFollow}

@@ -17,6 +17,7 @@ interface AgentInspectorProps {
     kills: number;
     giftsGivenCount: number;
     offspringCount: number;
+    npcType?: string;
   };
   currentTick: bigint;
   onFollow: () => void;
@@ -39,6 +40,11 @@ export function AgentInspector({
           <Badge variant="secondary" className="text-[10px]">
             Gen {agent.generation}
           </Badge>
+          {agent.npcType && (
+            <Badge variant="outline" className="text-[10px] capitalize">
+              Fauna: {agent.npcType}
+            </Badge>
+          )}
         </div>
         <div className="flex gap-1">
           <button

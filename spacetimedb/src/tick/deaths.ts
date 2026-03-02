@@ -77,6 +77,9 @@ export function processDeaths(ctx: TickCtx, state: TickState): void {
       giftsReceivedUnique: a.giftsReceivedUnique,
       honestSignals: a.honestSignals,
       dishonestSignals: a.dishonestSignals,
+      // NPC fauna
+      npcType: a.npcType,
+      hiveId: a.hiveId,
     });
 
     // Insert death event
