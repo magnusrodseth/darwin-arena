@@ -132,8 +132,12 @@ export function PixiCanvas({ tiles, agents, dayNight, season }: PixiCanvasProps)
       overlayRendererRef.current = null;
       viewportRef.current = null;
 
-      app.destroy(true, { children: true, texture: true });
-      appRef.current = null;
+      // Only destroy if init() completed — otherwise ResizePlugin._cancelResize
+      // hasn't been assigned yet and destroy() will throw.
+      if (appRef.current) {
+        appRef.current.destroy(true, { children: true, texture: true });
+        appRef.current = null;
+      }
     };
   }, []);
 

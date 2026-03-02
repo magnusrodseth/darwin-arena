@@ -5,6 +5,7 @@ import { tables } from '@/module_bindings';
 import type { PixiCanvasElement } from '@/components/map/PixiCanvas';
 import type { TileData } from '@/components/map/TileRenderer';
 import type { AgentData } from '@/components/map/AgentRenderer';
+import { DevErrorFallback } from '@/components/DevErrorFallback';
 
 const PixiCanvas = lazy(() =>
   import('@/components/map/PixiCanvas').then((m) => ({ default: m.PixiCanvas }))
@@ -19,6 +20,7 @@ import { PopulationGraph } from '@/components/spectator/PopulationGraph';
 
 export const Route = createFileRoute('/watch')({
   component: WatchPage,
+  errorComponent: DevErrorFallback,
 });
 
 type SidebarTab = 'events' | 'signals' | 'leaderboard';

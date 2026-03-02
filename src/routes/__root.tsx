@@ -8,6 +8,7 @@ import {
 } from '@tanstack/react-router';
 import { QueryClient } from '@tanstack/react-query';
 import appCss from '@/styles.css?url';
+import { DevErrorFallback } from '@/components/DevErrorFallback';
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
   {
@@ -20,6 +21,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       links: [{ rel: 'stylesheet', href: appCss }],
     }),
     component: RootComponent,
+    errorComponent: DevErrorFallback,
   }
 );
 

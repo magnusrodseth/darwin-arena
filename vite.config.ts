@@ -8,6 +8,9 @@ export default defineConfig({
   server: {
     port: 5173,
   },
+  ssr: {
+    noExternal: ['pixi-viewport', 'pixi.js'],
+  },
   optimizeDeps: {
     include: ['pixi-viewport', 'pixi.js'],
   },
