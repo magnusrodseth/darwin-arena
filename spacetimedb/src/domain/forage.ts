@@ -5,7 +5,6 @@ import { nextInt } from './rng';
 const FORAGE_YIELD: Partial<Record<TileType, [number, number]>> = {
   forest:   [5, 15],
   plains:   [1, 5],
-  cave:     [2, 8],
   mountain: [1, 3],
 };
 
@@ -18,7 +17,6 @@ export function getBiomeBaseRespawnTicks(tileType: TileType): number {
   switch (tileType) {
     case 'forest':   return 400;
     case 'plains':   return 300;
-    case 'cave':     return 350;
     case 'mountain': return 600;
     default:         return 400;
   }

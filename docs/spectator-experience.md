@@ -28,7 +28,7 @@ The spectator UI is structured like a map application with multiple zoom levels.
 - Agents appear as **colored dots** (color indicates lineage/dynasty).
 - Major migration patterns visible as trails.
 - Alliance territories visible as color-shaded regions.
-- **Resource tiles** (forest, cave, mountain) visible as terrain features.
+- **Resource tiles** (forest, mountain) visible as terrain features.
 - **Think:** A nature documentary wide shot. You see herds moving, clusters forming, agents converging on resources.
 
 #### Local View (Close Zoom)
@@ -61,7 +61,7 @@ A chronological feed of notable events:
 ```
 [Tick 4821] Agent "Alpha-7" killed "Wanderer-3" on Thornwood Isle
 [Tick 4819] New land mass emerging east of Coral Ridge
-[Tick 4815] Alliance formed: 4 agents gifting near cave at (120, 89)
+[Tick 4815] Alliance formed: 4 agents gifting near mountain at (120, 89)
 [Tick 4800] Winter has begun — food respawn rates halved
 [Tick 4795] Agent "Dynasty-12" bred with "Scout-8" — offspring "Gen7-1" spawned
 [Tick 4780] Population milestone: 1,000 agents alive

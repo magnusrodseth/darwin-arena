@@ -31,7 +31,6 @@ export type Direction = 'N' | 'S' | 'E' | 'W' | 'NE' | 'NW' | 'SE' | 'SW';
 export type TileType =
   | 'plains'
   | 'forest'
-  | 'cave'
   | 'mountain'
   | 'desert'
   | 'shallow_water';

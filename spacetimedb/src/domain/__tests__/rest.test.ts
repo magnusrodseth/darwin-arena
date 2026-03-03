@@ -7,11 +7,6 @@ describe('resolveRest', () => {
     expect(result).toEqual({ newEnergy: 15, newHealth: 33 });
   });
 
-  it('cave: costs 5 energy, heals 6 health', () => {
-    const result = resolveRest(20, 30, 'cave');
-    expect(result).toEqual({ newEnergy: 15, newHealth: 36 });
-  });
-
   it('energy < 5: no change', () => {
     const result = resolveRest(4, 30, 'plains');
     expect(result).toEqual({ newEnergy: 4, newHealth: 30 });
@@ -24,11 +19,6 @@ describe('resolveRest', () => {
 
   it('health capped at 50', () => {
     const result = resolveRest(20, 48, 'plains');
-    expect(result).toEqual({ newEnergy: 15, newHealth: 50 });
-  });
-
-  it('health capped at 50 in cave', () => {
-    const result = resolveRest(20, 46, 'cave');
     expect(result).toEqual({ newEnergy: 15, newHealth: 50 });
   });
 

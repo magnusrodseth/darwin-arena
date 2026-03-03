@@ -121,7 +121,7 @@ For LLM-powered agents, there's an additional layer: **memory inheritance**.
 
 When two LLM agents breed, the offspring can inherit a blended "memory prompt" from both parents. This isn't enforced by the game server — it's a convention for bot operators:
 
-- Each parent contributes a summary of their learned strategy (e.g., "trust agents who gift first", "forest at coordinates 45,80 is reliable food", "avoid the cave region — ambush zone").
+- Each parent contributes a summary of their learned strategy (e.g., "trust agents who gift first", "forest at coordinates 45,80 is reliable food", "avoid the mountain region — ambush zone").
 - The offspring's system prompt includes blended advice from both parents.
 - This creates cultural evolution on top of genetic evolution — strategies and knowledge pass down through generations, mutating and blending like genes.
 

@@ -23,8 +23,8 @@ describe('isTraversable', () => {
     expect(isTraversable('mountain')).toBe(true);
   });
 
-  it('cave is traversable', () => {
-    expect(isTraversable('cave')).toBe(true);
+  it('mountain is traversable', () => {
+    expect(isTraversable('mountain')).toBe(true);
   });
 
   it('desert is traversable', () => {

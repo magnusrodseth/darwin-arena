@@ -48,11 +48,6 @@ export function getBiomeBias(biome: TileType): BiomeBias {
         temperament: { aggression: 0, trust: 0, curiosity: 0, generosity: 1, sociability: 1 },
         valueBias: ['community', 'legacy'],
       };
-    case 'cave':
-      return {
-        temperament: { aggression: 0, trust: 0, curiosity: -1, generosity: 0, sociability: 0 },
-        driveBias: 'nesting',
-      };
     case 'mountain':
       return {
         temperament: { aggression: 0, trust: -1, curiosity: -1, generosity: 0, sociability: 0 },

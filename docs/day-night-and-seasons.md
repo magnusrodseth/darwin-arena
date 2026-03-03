@@ -22,7 +22,7 @@ The world alternates between day and night on a fixed cycle.
 Night creates distinct gameplay dynamics:
 
 - **Ambush opportunities:** An agent with Vision 1 at night can't see beyond its adjacent tiles. A high-Speed attacker can close distance before being detected.
-- **Defensive advantage:** Agents in caves or fortified positions (surrounded by allies) are safer at night because they don't need to move.
+- **Defensive advantage:** Agents in fortified positions (surrounded by allies) are safer at night because they don't need to move.
 - **Foraging risk:** Agents that forage at night can't see approaching threats. High-risk, high-reward for hungry agents.
 - **Signal value increases:** During night, signals become more valuable. "Enemy approaching from east" is critical information when you can't see them yourself.
 

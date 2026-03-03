@@ -8,7 +8,6 @@ import { chebyshevDistance } from './spatial';
 const INITIAL_FOOD_CHANCE: Partial<Record<TileType, number>> = {
   forest:   0.03,
   plains:   0.01,
-  cave:     0.02,
   mountain: 0.005,
 };
 
@@ -115,19 +114,17 @@ function largestConnectedComponent(tiles: TileData[]): TileData[] {
 function selectBiome(rng: Rng, distFromCenter: number): [TileType, Rng] {
   const [roll, nextRng] = nextFloat(rng);
 
-  // Interior land gets more mountains/caves, exterior gets more forest
+  // Interior land gets more mountains, exterior gets more forest
   if (distFromCenter < 0.3) {
-    // Old interior: more mountain/cave
+    // Old interior: more mountain
     if (roll < 0.40) return ['forest', nextRng];
-    if (roll < 0.70) return ['plains', nextRng];
-    if (roll < 0.85) return ['cave', nextRng];
+    if (roll < 0.80) return ['plains', nextRng];
     return ['mountain', nextRng];
   }
 
-  // Standard distribution: 60% forest, 30% plains, 5% cave, 5% mountain
+  // Standard distribution: 60% forest, 30% plains, 10% mountain
   if (roll < 0.60) return ['forest', nextRng];
   if (roll < 0.90) return ['plains', nextRng];
-  if (roll < 0.95) return ['cave', nextRng];
   return ['mountain', nextRng];
 }
 

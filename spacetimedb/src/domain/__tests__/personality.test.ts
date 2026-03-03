@@ -20,10 +20,10 @@ describe('getBiomeBias', () => {
     expect(bias.temperament.sociability).toBeGreaterThan(0);
   });
 
-  it('cave biases toward cautious', () => {
-    const bias = getBiomeBias('cave');
-    expect(bias.temperament.curiosity).toBeLessThan(0);
-    expect(bias.driveBias).toBe('nesting');
+  it('mountain biases toward isolated and distrustful', () => {
+    const bias = getBiomeBias('mountain');
+    expect(bias.temperament.trust).toBeLessThan(0);
+    expect(bias.temperament.sociability).toBeLessThan(0);
   });
 
   it('plains has neutral temperament bias', () => {
@@ -121,17 +121,19 @@ describe('generatePersonalitySeed', () => {
     expect(forestMean).toBeGreaterThan(desertMean);
   });
 
-  it('cave spawn biases drive toward nesting', () => {
-    // Over many samples, nesting should appear more often for cave
-    let nestingCount = 0;
+  it('mountain spawn has no drive bias (uses default distribution)', () => {
+    // Mountain has no driveBias, so all drives should appear roughly equally
+    const driveCounts: Record<string, number> = {};
     const samples = 100;
     for (let i = 0; i < samples; i++) {
       const rng = createRng(i * 777);
-      const [seed] = generatePersonalitySeed('cave', rng);
-      if (seed.drive === 'nesting') nestingCount++;
+      const [seed] = generatePersonalitySeed('mountain', rng);
+      driveCounts[seed.drive] = (driveCounts[seed.drive] ?? 0) + 1;
     }
-    // With 6 drives and a bias, nesting should appear more than 1/6 (~17%)
-    expect(nestingCount / samples).toBeGreaterThan(0.2);
+    // No single drive should dominate (< 50% of samples)
+    for (const count of Object.values(driveCounts)) {
+      expect(count / samples).toBeLessThan(0.5);
+    }
   });
 });
 

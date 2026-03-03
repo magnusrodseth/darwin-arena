@@ -68,7 +68,7 @@ When multiple agents interact in the same tick, conflicts are resolved in this o
 ## Passive Effects (Applied Every Tick)
 
 - **Energy decay:** -1 energy per tick, always. This is the survival clock.
-- **Resource respawn:** food tiles regenerate on a per-tile timer, scaled by season. Base delays vary by biome: forest 400 ticks (~33 min), plains 300 ticks (~25 min), cave 350 ticks (~29 min), mountain 600 ticks (~50 min). Season multipliers: summer ×1.5 (fastest), spring ×0.8, autumn ×0.6, winter ×0.3 (slowest). Food exists on all land tile types except desert and shallow water. Initial food density is very low (~1–3% of tiles) — agents must explore actively to find food.
+- **Resource respawn:** food tiles regenerate on a per-tile timer, scaled by season. Base delays vary by biome: forest 400 ticks (~33 min), plains 300 ticks (~25 min), mountain 600 ticks (~50 min). Season multipliers: summer ×1.5 (fastest), spring ×0.8, autumn ×0.6, winter ×0.3 (slowest). Food exists on forest, plains, and mountain tiles. Desert and shallow water have no food. Initial food density is very low (~1–3% of tiles) — agents must explore actively to find food.
 - **Day/night cycle:** 100 ticks of day, 100 ticks of night. During night, all agents' vision is halved (rounded down, minimum 1).
 - **Seasonal cycle:** every 1000 ticks, the season advances (Spring → Summer → Autumn → Winter → Spring). Winter drastically slows food respawn (0.3x multiplier). Summer speeds it up (1.5x multiplier). Spring (0.8x) and Autumn (0.6x) are intermediate.
 
@@ -85,12 +85,12 @@ On death:
 
 ## Seasonal Cycle Detail
 
-| Season | Duration | Respawn Multiplier | Forest delay | Plains delay | Cave delay | Mountain delay |
-|--------|----------|-------------------|-------------|-------------|-----------|---------------|
-| Spring | 1000 ticks | 0.8× | ~500 ticks (~42 min) | ~375 ticks (~31 min) | ~438 ticks (~36 min) | ~750 ticks (~62 min) |
-| Summer | 1000 ticks | 1.5× | ~267 ticks (~22 min) | ~200 ticks (~17 min) | ~233 ticks (~19 min) | ~400 ticks (~33 min) |
-| Autumn | 1000 ticks | 0.6× | ~667 ticks (~56 min) | ~500 ticks (~42 min) | ~583 ticks (~49 min) | ~1000 ticks (~83 min) |
-| Winter | 1000 ticks | 0.3× | ~1333 ticks (~111 min) | ~1000 ticks (~83 min) | ~1167 ticks (~97 min) | ~2000 ticks (~167 min) |
+| Season | Duration | Respawn Multiplier | Forest delay | Plains delay | Mountain delay |
+|--------|----------|-------------------|-------------|-------------|---------------|
+| Spring | 1000 ticks | 0.8× | ~500 ticks (~42 min) | ~375 ticks (~31 min) | ~750 ticks (~62 min) |
+| Summer | 1000 ticks | 1.5× | ~267 ticks (~22 min) | ~200 ticks (~17 min) | ~400 ticks (~33 min) |
+| Autumn | 1000 ticks | 0.6× | ~667 ticks (~56 min) | ~500 ticks (~42 min) | ~1000 ticks (~83 min) |
+| Winter | 1000 ticks | 0.3× | ~1333 ticks (~111 min) | ~1000 ticks (~83 min) | ~2000 ticks (~167 min) |
 
 A full year is 4000 ticks (approximately 5 hours 33 minutes of real time at 5 seconds/tick).
 

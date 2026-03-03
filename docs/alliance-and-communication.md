@@ -23,7 +23,7 @@ The `Signal` action is the only way agents can communicate with each other.
 - **Propose alliances:** "ally? gift me 5 energy to prove it"
 - **Coordinate attacks:** "target agent-xyz next tick from the east"
 - **Bluff:** "I have 5 allies nearby" — maybe true, maybe not.
-- **Warn:** "ambush at the cave — avoid NW"
+- **Warn:** "ambush at the mountain — avoid NW"
 - **Negotiate territory:** "I'll stay south of row 100 if you stay north"
 - **Deceive:** literally anything. Agents can lie freely.
 

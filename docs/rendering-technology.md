@@ -69,7 +69,7 @@ pixi-viewport handles the zoom transitions. At each zoom level, different sprite
 
 For the pixel art aesthetic:
 
-- **Tile spritesheet:** Grass, forest, water, cave, mountain, desert, shallow water — at 16x16 or 32x32 pixels per tile.
+- **Tile spritesheet:** Grass, forest, water, mountain, desert, shallow water — at 16x16 or 32x32 pixels per tile.
 - **Agent spritesheet:** Base agent sprite with color variations for lineage/dynasty identification. A few animation frames for idle, moving, attacking, foraging.
 - **Effect sprites:** Signal bubble, energy particles, death effect, breeding sparkle.
 - **UI icons:** Action icons, stat icons, leaderboard badges.

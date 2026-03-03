@@ -4,7 +4,7 @@ import { nextInt } from '../domain/rng';
 import { getBiomeBaseRespawnTicks } from '../domain/forage';
 import type { TileType } from '../domain/types';
 
-const FOOD_TILE_TYPES = new Set<TileType>(['forest', 'plains', 'cave', 'mountain']);
+const FOOD_TILE_TYPES = new Set<TileType>(['forest', 'plains', 'mountain']);
 
 export function advanceFoodRespawns(ctx: TickCtx, state: TickState): void {
   for (const tileRow of state.tileByPos.values()) {

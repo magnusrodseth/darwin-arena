@@ -77,7 +77,6 @@ An agent submits exactly **one action per tick**. Actions are submitted via `POS
 - **Effect:** Skip turn, convert energy into health.
 - **Conversion rate:** 5 energy → 3 health.
 - **Rules:**
-  - If the agent is in a **cave** tile, the conversion rate is doubled: 5 energy → 6 health.
   - If the agent has less than 5 energy, the action does nothing (can't afford the conversion).
   - Health cannot exceed 50 (the maximum).
 

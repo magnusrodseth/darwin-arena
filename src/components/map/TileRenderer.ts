@@ -4,6 +4,11 @@ import type { TileTextureMap } from './TileTextures';
 
 const TILE_SIZE = 16;
 
+/** For sprite tiles with transparency, render this texture as the ground layer. */
+const SPRITE_BACKGROUND: Partial<Record<string, string>> = {
+  mountain: 'forest',
+};
+
 export interface TileData {
   id: bigint;
   x: number;
@@ -33,16 +38,30 @@ export class ChunkContainer extends Container {
   private createTileDisplay(tile: TileData): Container {
     const container = new Container();
 
+    // Tiles with a sprite background (e.g. mountain renders over forest terrain)
+    const bgTexKey = SPRITE_BACKGROUND[tile.tileType];
+    const bgTex = bgTexKey ? this.tileTextures[bgTexKey] : undefined;
+    if (bgTex) {
+      const bgSprite = new Sprite(bgTex);
+      bgSprite.width = TILE_SIZE;
+      bgSprite.height = TILE_SIZE;
+      container.addChild(bgSprite);
+    } else {
+      // Solid color fallback so transparent sprite pixels don't bleed through
+      // to the deep-water background.
+      const baseColor = TILE_COLORS[tile.tileType] ?? 0x333333;
+      const bg = new Graphics();
+      bg.rect(0, 0, TILE_SIZE, TILE_SIZE);
+      bg.fill({ color: baseColor });
+      container.addChild(bg);
+    }
+
     const tex = this.tileTextures[tile.tileType];
     if (tex) {
       const sprite = new Sprite(tex);
+      sprite.width = TILE_SIZE;
+      sprite.height = TILE_SIZE;
       container.addChild(sprite);
-    } else {
-      const color = TILE_COLORS[tile.tileType] ?? 0x333333;
-      const g = new Graphics();
-      g.rect(0, 0, TILE_SIZE, TILE_SIZE);
-      g.fill({ color });
-      container.addChild(g);
     }
 
     if (tile.foodAvailable && this.foodTextures.length > 0) {

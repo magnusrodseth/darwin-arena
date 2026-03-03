@@ -1,18 +1,12 @@
 import { Assets, Texture, Rectangle } from 'pixi.js';
 import tilesetUrl from '@/assets/punyworld-overworld-tileset.png';
 import waterSheetUrl from '@/assets/Water+.png';
-import pixelArtTilesetUrl from '@/assets/pixel_art_top_down_tileset/tileset/tileset.png';
+import mountainUrl from '@/assets/Generated Image March 03, 2026 - 2_11PM.png';
 
-export { tilesetUrl, pixelArtTilesetUrl };
+export { tilesetUrl };
 
 /** Tile size in the main punyworld tileset and the Water+ sheet. */
 const TILE_PX = 16;
-
-/**
- * Tile size in the pixel art top-down tileset (120×216 px, 5×9 grid).
- * This sheet uses 24px tiles, not 16px.
- */
-const PIXEL_ART_TILE_PX = 24;
 
 /**
  * Tileset coordinates [col, row] for each terrain type.
@@ -24,8 +18,7 @@ const TILE_COORDS: Record<string, [number, number] | null> = {
   plains:   [3, 0],
   forest:   [0, 2],
   desert:   [5, 0],
-  mountain: null,
-  cave:     null, // Sourced from pixel art tileset
+  mountain: null, // standalone sprite
 };
 
 /**
@@ -42,28 +35,13 @@ const WATER_COORDS: Record<string, [number, number]> = {
   shallow_water: [0, 1], // Light cyan/mint — passable shallows
 };
 
-/**
- * Pixel art tileset coordinates [col, row] (24px tiles, 5 cols × 9 rows).
- *
- * Grid layout (verified by pixel extraction):
- *   Rows 0–2: Grass + grass edge/transition tiles
- *   Rows 3–5, cols 0–2: Gray pebbled stone floor (cave)
- *   Row 5, col 3: Light blue water tile (pond/river)
- *   Row 5, col 4: Green lily pads (decorative)
- *   Rows 6–7: Grass variants
- *   Row 8, col 0: Orange dirt/earth
- */
-const PIXEL_ART_COORDS: Record<string, [number, number]> = {
-  cave: [4, 0], // Organic cave-entrance corner — grass with dark transparent cutout
-};
-
 export type TileTextureMap = Record<string, Texture>;
 
 export async function loadTileTextures(): Promise<TileTextureMap> {
-  const [base, waterBase, pixelArtBase] = await Promise.all([
+  const [base, waterBase, mountainBase] = await Promise.all([
     Assets.load({ src: tilesetUrl, data: { scaleMode: 'nearest' } }),
     Assets.load({ src: waterSheetUrl, data: { scaleMode: 'nearest' } }),
-    Assets.load({ src: pixelArtTilesetUrl, data: { scaleMode: 'nearest' } }),
+    Assets.load({ src: mountainUrl, data: { scaleMode: 'nearest' } }),
   ]);
 
   const textures: TileTextureMap = {};
@@ -86,18 +64,8 @@ export async function loadTileTextures(): Promise<TileTextureMap> {
     });
   }
 
-  // Load pixel art tileset textures (24px grid — cave)
-  for (const [terrain, [col, row]] of Object.entries(PIXEL_ART_COORDS)) {
-    textures[terrain] = new Texture({
-      source: pixelArtBase.source,
-      frame: new Rectangle(
-        col * PIXEL_ART_TILE_PX,
-        row * PIXEL_ART_TILE_PX,
-        PIXEL_ART_TILE_PX,
-        PIXEL_ART_TILE_PX,
-      ),
-    });
-  }
+  // Standalone mountain sprite (full image, scaled to tile size in TileRenderer)
+  textures['mountain'] = new Texture({ source: mountainBase.source });
 
   return textures;
 }

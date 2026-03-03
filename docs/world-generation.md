@@ -10,7 +10,6 @@ The world does not have a fixed size. It grows organically with the agent popula
 |-----------|-------------|------------|------------|----------------------|---------------------|
 | **Plains** | Yes | Yes | 1–5 energy | 300 ticks (~25 min) | ~1% of tiles |
 | **Forest** | Yes | Yes | 5–15 energy | 400 ticks (~33 min) | ~3% of tiles |
-| **Cave** | Yes | Yes | 2–8 energy | 350 ticks (~29 min) | ~2% of tiles |
 | **Mountain** | Yes | Yes | 1–3 energy | 600 ticks (~50 min) | ~0.5% of tiles |
 | **Water** | No | No | — | — | — |
 | **Shallow Water** | Yes | No | — | — | — |
@@ -18,7 +17,7 @@ The world does not have a fixed size. It grows organically with the agent popula
 
 **Notes:**
 - All respawn delays are scaled by the current season multiplier (e.g. 1.5× in summer, 0.3× in winter).
-- Plains and forest are the primary food sources by volume; caves and mountains provide supplemental, harder-to-deplete reserves.
+- Plains and forest are the primary food sources by volume; mountains provide supplemental, harder-to-deplete reserves.
 - Shallow water is passable but costs 2 energy/tick; cannot forage.
 - Desert has no food — high-risk open territory.
 
@@ -80,9 +79,9 @@ When two landmasses grow close to each other (within 10 tiles of water between t
 
 As a continent grows outward, its center becomes the oldest land. The system uses tile age to evolve biomes:
 
-- **New land (recently generated, outer edges):** Forest-heavy, with food on ~3% of forest tiles, ~1% of plains tiles, and lower rates on cave/mountain. Food is genuinely scarce — finding a tile with food is meaningful.
-- **Medium-age land (middle ring):** Mix of forest, plains, and occasional caves. Balanced resources.
-- **Old land (center, first generated):** Depleted resources, but mountains and caves have formed. Defensible, established territory. Think "old world."
+- **New land (recently generated, outer edges):** Forest-heavy, with food on ~3% of forest tiles, ~1% of plains tiles, and ~0.5% of mountain tiles. Food is genuinely scarce — finding a tile with food is meaningful.
+- **Medium-age land (middle ring):** Mix of forest, plains, and mountain. Balanced resources.
+- **Old land (center, first generated):** Depleted resources, but mountains have formed. Defensible, established territory. Think "old world."
 
 This creates a natural center-to-edge gradient that drives migration. Established agents hold the defensible interior. Hungry agents push to the abundant frontier.
 
@@ -91,7 +90,7 @@ This creates a natural center-to-edge gradient that drives migration. Establishe
 ### Phase 1: The Origin Island (1–50 agents)
 
 - **World size:** ~64x64 tiles.
-- **Geography:** One small island with dense forest, a few caves, water border.
+- **Geography:** One small island with dense forest, varied biomes, water border.
 - **Spawn behavior:** First agent spawns dead center. Subsequent agents spawn at random points on the island.
 - **Gameplay feel:** Petri dish. Agents are immediately packed together. Resource competition and social dynamics start instantly. No agent wanders alone.
 

@@ -5,7 +5,6 @@ export const TILE_COLORS: Record<string, number> = {
   plains: 0x8fbc8f,       // dark sea green
   forest: 0x228b22,       // forest green
   water: 0x4169e1,        // royal blue
-  cave: 0x696969,         // dim gray
   mountain: 0xa0522d,     // sienna
   desert: 0xdeb887,       // burlywood
   shallow_water: 0x4682b4, // steel blue

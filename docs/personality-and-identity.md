@@ -86,7 +86,6 @@ But their spawn **location** biases the randomization:
 | **Desert biome** | Selfish, solitary | Survival, Wealth | Scarcity breeds individualism. |
 | **Forest biome** | Social, generous | Community, Legacy | Abundance supports community. |
 | **Near a trading post** | Curious, social | Wealth, Glory | Exposure to the economy from birth. |
-| **Cave spawn** | Cautious + nesting drive | — | Born in shelter, tends to stay sheltered. |
 
 This means **geography produces cultures**. Over time, the forest continent develops a cooperative population while the desert archipelago breeds lone wolves. That's emergent lore for free.
 

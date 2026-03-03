@@ -271,12 +271,12 @@ Every habitable tile in the world. The table grows when land expands and shrinks
 | `y` | `t.i32()` | Grid Y coordinate. |
 | `chunkX` | `t.i32()` | `floor(x / 16)`. Spatial indexing. |
 | `chunkY` | `t.i32()` | `floor(y / 16)`. Spatial indexing. |
-| `tileType` | `t.string()` | `"plains"`, `"forest"`, `"cave"`, `"mountain"`, `"desert"`, `"shallow_water"`. |
+| `tileType` | `t.string()` | `"plains"`, `"forest"`, `"mountain"`, `"desert"`, `"shallow_water"`. |
 | `foodAvailable` | `t.bool()` | Whether this tile currently has food to forage. |
 | `foodRespawnTick` | `t.u64()` | Tick when food regenerates (0 if food is currently available). |
 | `carrionEnergy` | `t.i32()` | Energy available from a dead agent's remains. 0 if no carrion. See [Carrion](#carrion-mechanics). |
 | `continentId` | `t.u64()` | Which continent/island this tile belongs to. |
-| `createdTick` | `t.u64()` | When this tile was generated. Used for interior aging (new land = forest, old land = mountains/caves). |
+| `createdTick` | `t.u64()` | When this tile was generated. Used for interior aging (new land = forest, old land = mountains). |
 
 **Indexes:**
 - `tile_chunk_x` on `chunkX` — spatial queries. Filter by chunkX, then manual chunkY filter.
@@ -627,7 +627,7 @@ export const tick_update = spacetimedb.reducer(
     4. Resolve all Attack actions (simultaneous — mutual attacks both deal damage)
        → Insert combat_event rows for each attack (event table — auto-deleted after tx)
     5. Resolve all Forage actions (split food on contention, check carrion first)
-    6. Resolve all Rest actions (cave bonus: 5 energy → 6 health instead of 3)
+    6. Resolve all Rest actions (5 energy → 3 health, capped at 50)
     7. Resolve all Signal actions (insert into signal event table — auto-deleted after tx)
     8. Resolve all Gift actions (transfer energy, update gift_log)
     9. Resolve all Breed actions (check mutual targeting, spawn offspring)
@@ -744,7 +744,7 @@ export const init = spacetimedb.init((ctx) => {
   // 1. Create world_state singleton (tick 0, day, spring, rngSeed from timestamp)
   // 2. Create first continent ("Origin Isle")
   // 3. Generate origin island (~64x64 tiles centered at 0,0)
-  //    - Mix of forest (60%), plains (30%), cave (5%), mountain (5%)
+  //    - Mix of forest (60%), plains (30%), mountain (10%)
   //    - Water border around the island
   // 4. Schedule first tick (insert tick_schedule row)
 });
