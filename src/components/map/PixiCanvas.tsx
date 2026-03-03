@@ -1,5 +1,5 @@
 import { useEffect, useRef, useCallback, forwardRef, useImperativeHandle } from 'react';
-import { Application, Assets } from 'pixi.js';
+import { Application, Assets, TilingSprite } from 'pixi.js';
 import { Viewport } from 'pixi-viewport';
 import { ChunkManager } from './ChunkManager';
 import { AgentRenderer, type AgentData } from './AgentRenderer';
@@ -83,7 +83,7 @@ export const PixiCanvas = forwardRef<PixiCanvasHandle, PixiCanvasProps>(function
 
     app
       .init({
-        background: 0x0a0a1a,
+        background: 0x001a2e, // Deep ocean blue (darker than previous)
         resizeTo: container,
         antialias: false,
         resolution: window.devicePixelRatio || 1,
@@ -107,6 +107,18 @@ export const PixiCanvas = forwardRef<PixiCanvasHandle, PixiCanvasProps>(function
 
         appRef.current = app;
         container.appendChild(app.canvas);
+
+        // Create deep water background texture (tiled behind viewport)
+        let deepWaterSprite: TilingSprite | null = null;
+        if (tileTextures.deep_water) {
+          deepWaterSprite = new TilingSprite({
+            texture: tileTextures.deep_water,
+            width: 8000,
+            height: 8000,
+          });
+          deepWaterSprite.position.set(-4000, -4000);
+          app.stage.addChild(deepWaterSprite);
+        }
 
         // Create viewport
         const viewport = new Viewport({
