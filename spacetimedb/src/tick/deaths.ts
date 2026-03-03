@@ -8,6 +8,7 @@ import {
 
 export function processDeaths(ctx: TickCtx, state: TickState): void {
   const agentsToRemove: string[] = [];
+  const deletedFromDb = new Set<string>();
 
   for (const [id, a] of state.agentById) {
     if (!isDead(a.energy, a.health)) continue;
@@ -30,8 +31,8 @@ export function processDeaths(ctx: TickCtx, state: TickState): void {
       }
     }
 
-    // Credit kills to attacker
-    if (attacker) {
+    // Credit kills to attacker (skip if attacker already died this tick)
+    if (attacker && !deletedFromDb.has(attacker.toString())) {
       const attackerAgent = state.agentById.get(attacker.toString());
       if (attackerAgent) {
         updateAgent(ctx, state, attacker.toString(), {
@@ -98,6 +99,7 @@ export function processDeaths(ctx: TickCtx, state: TickState): void {
     // Delete from agent table
     ctx.db.agent.id.delete(a.id);
     agentsToRemove.push(id);
+    deletedFromDb.add(id);
     state.deathCount++;
 
     // Update continent agent count

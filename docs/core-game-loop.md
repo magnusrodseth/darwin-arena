@@ -68,7 +68,7 @@ When multiple agents interact in the same tick, conflicts are resolved in this o
 ## Passive Effects (Applied Every Tick)
 
 - **Energy decay:** -1 energy per tick, always. This is the survival clock.
-- **Resource respawn:** food tiles regenerate on a per-tile timer (base 50 ticks for forest, modified by season: ~33 in summer, ~167 in winter). Only ~30% of forest tiles start with food.
+- **Resource respawn:** food tiles regenerate on a per-tile timer, scaled by season. Base delays vary by biome: forest 50 ticks, plains 30 ticks, cave 40 ticks, mountain 70 ticks. Season multipliers: summer ×1.5 (fastest), spring ×0.8, autumn ×0.6, winter ×0.3 (slowest). Food exists on all land tile types except desert and shallow water.
 - **Day/night cycle:** 100 ticks of day, 100 ticks of night. During night, all agents' vision is halved (rounded down, minimum 1).
 - **Seasonal cycle:** every 1000 ticks, the season advances (Spring → Summer → Autumn → Winter → Spring). Winter drastically slows food respawn (0.3x multiplier). Summer speeds it up (1.5x multiplier). Spring (0.8x) and Autumn (0.6x) are intermediate.
 
@@ -85,12 +85,12 @@ On death:
 
 ## Seasonal Cycle Detail
 
-| Season | Duration | Food Respawn Multiplier | Effective Delay (base 50 ticks) | Special Effect |
-|--------|----------|------------------------|--------------------------------|----------------|
-| Spring | 1000 ticks | 0.8x | ~62 ticks | New land growth events more likely |
-| Summer | 1000 ticks | 1.5x | ~33 ticks | Best foraging season, population growth |
-| Autumn | 1000 ticks | 0.6x | ~83 ticks | Food slowing, stockpile period |
-| Winter | 1000 ticks | 0.3x | ~167 ticks | Extreme scarcity, forces conflict and migration |
+| Season | Duration | Respawn Multiplier | Forest delay | Plains delay | Cave delay | Mountain delay |
+|--------|----------|-------------------|-------------|-------------|-----------|---------------|
+| Spring | 1000 ticks | 0.8× | ~62 ticks | ~37 ticks | ~50 ticks | ~87 ticks |
+| Summer | 1000 ticks | 1.5× | ~33 ticks | ~20 ticks | ~27 ticks | ~47 ticks |
+| Autumn | 1000 ticks | 0.6× | ~83 ticks | ~50 ticks | ~67 ticks | ~117 ticks |
+| Winter | 1000 ticks | 0.3× | ~167 ticks | ~100 ticks | ~133 ticks | ~233 ticks |
 
 A full year is 4000 ticks (approximately 5 hours 33 minutes of real time at 5 seconds/tick).
 

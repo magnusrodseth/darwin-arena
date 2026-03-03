@@ -6,15 +6,21 @@ The world does not have a fixed size. It grows organically with the agent popula
 
 ## Tile Types
 
-| Tile Type | Traversable | Forageable | Special Properties |
-|-----------|-------------|------------|--------------------|
-| **Plains** | Yes | No | Standard movement cost (1 energy). Open terrain, fast travel. |
-| **Forest** | Yes | Yes | Yields 5–15 energy when foraged. Only ~30% of forest tiles start with food (scarcity model). Food respawns on a base delay of 50 ticks, modified by season (33 ticks in summer, 167 ticks in winter). |
-| **Water** | No | No | Impassable barrier. Shapes geography, creates coastlines and chokepoints. |
-| **Shallow Water** | Yes | No | Passable but costly: 2 energy/tick while on these tiles. Cannot forage. Forms naturally between close landmasses. |
-| **Cave** | Yes | No | Resting here restores 2x health (5 energy → 6 health instead of 3). Defensible positions. Rare. |
-| **Mountain** | Yes | No | Movement costs 2 energy instead of 1. Provides +1 vision radius while standing on it. Forms in old interior land. |
-| **Desert** | Yes | No | Movement cost 1 energy. No food. High risk/reward — scarce but unclaimed territory. |
+| Tile Type | Traversable | Forageable | Food Yield | Respawn Delay (base) | Initial Food Chance |
+|-----------|-------------|------------|------------|----------------------|---------------------|
+| **Plains** | Yes | Yes | 1–5 energy | 30 ticks | ~20% of tiles |
+| **Forest** | Yes | Yes | 5–15 energy | 50 ticks | ~30% of tiles |
+| **Cave** | Yes | Yes | 2–8 energy | 40 ticks | ~25% of tiles |
+| **Mountain** | Yes | Yes | 1–3 energy | 70 ticks | ~10% of tiles |
+| **Water** | No | No | — | — | — |
+| **Shallow Water** | Yes | No | — | — | — |
+| **Desert** | Yes | No | — | — | — |
+
+**Notes:**
+- All respawn delays are scaled by the current season multiplier (e.g. 1.5× in summer, 0.3× in winter).
+- Plains and forest are the primary food sources by volume; caves and mountains provide supplemental, harder-to-deplete reserves.
+- Shallow water is passable but costs 2 energy/tick; cannot forage.
+- Desert has no food — high-risk open territory.
 
 ## Dynamic World Growth
 
@@ -74,7 +80,7 @@ When two landmasses grow close to each other (within 10 tiles of water between t
 
 As a continent grows outward, its center becomes the oldest land. The system uses tile age to evolve biomes:
 
-- **New land (recently generated, outer edges):** Forest-heavy, but only ~30% of forest tiles have food initially. Fertile frontier territory.
+- **New land (recently generated, outer edges):** Forest-heavy, with food on ~30% of forest tiles, ~20% of plains tiles, and lower rates on cave/mountain. Fertile frontier territory.
 - **Medium-age land (middle ring):** Mix of forest, plains, and occasional caves. Balanced resources.
 - **Old land (center, first generated):** Depleted resources, but mountains and caves have formed. Defensible, established territory. Think "old world."
 

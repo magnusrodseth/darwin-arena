@@ -1,10 +1,27 @@
-import type { TileData } from './types';
+import type { TileData, TileType } from './types';
 import type { Rng } from './rng';
 import { nextInt } from './rng';
 
+const FORAGE_YIELD: Partial<Record<TileType, [number, number]>> = {
+  forest:   [5, 15],
+  plains:   [1, 5],
+  cave:     [2, 8],
+  mountain: [1, 3],
+};
+
 export function canForage(tile: TileData): boolean {
   if (tile.carrionEnergy > 0) return true;
-  return tile.tileType === 'forest' && tile.foodAvailable;
+  return tile.foodAvailable && tile.tileType in FORAGE_YIELD;
+}
+
+export function getBiomeBaseRespawnTicks(tileType: TileType): number {
+  switch (tileType) {
+    case 'forest':   return 50;
+    case 'plains':   return 30;
+    case 'cave':     return 40;
+    case 'mountain': return 70;
+    default:         return 50;
+  }
 }
 
 export function calculateForageYield(
@@ -14,7 +31,9 @@ export function calculateForageYield(
   if (tile.carrionEnergy > 0) {
     return [tile.carrionEnergy, rng];
   }
-  return nextInt(rng, 5, 15);
+  const range = FORAGE_YIELD[tile.tileType as TileType];
+  if (!range) return [0, rng];
+  return nextInt(rng, range[0], range[1]);
 }
 
 export function resolveForageContention(

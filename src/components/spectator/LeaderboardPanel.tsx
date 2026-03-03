@@ -12,7 +12,11 @@ const CATEGORIES: { key: Category; label: string }[] = [
   { key: 'lineage', label: 'Lineage' },
 ];
 
-export function LeaderboardPanel() {
+interface LeaderboardPanelProps {
+  onSelectAgent?: (agentId: bigint) => void;
+}
+
+export function LeaderboardPanel({ onSelectAgent }: LeaderboardPanelProps) {
   const [category, setCategory] = useState<Category>('survival');
   const [agents] = useSpacetimeDBQuery(tables.agent);
   const [worldStates] = useSpacetimeDBQuery(tables.worldState);
@@ -97,7 +101,8 @@ export function LeaderboardPanel() {
             {sorted.map((agent, i) => (
               <li
                 key={agent.id.toString()}
-                className="flex items-center justify-between rounded px-2 py-1 text-xs hover:bg-muted/50"
+                className="flex cursor-pointer items-center justify-between rounded px-2 py-1 text-xs hover:bg-muted/50"
+                onClick={() => onSelectAgent?.(agent.id)}
               >
                 <span>
                   <span className="font-mono text-muted-foreground">

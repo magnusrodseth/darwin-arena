@@ -1,6 +1,6 @@
 import type { TickCtx, TickState } from './types';
 import { updateAgent, tileKey } from './state';
-import { applyPassiveDecay } from '../domain/energy';
+import { applyPassiveDecay, applyPassiveHealthRegen } from '../domain/energy';
 
 export function applyPassiveEnergyDecay(
   ctx: TickCtx,
@@ -15,8 +15,10 @@ export function applyPassiveEnergyDecay(
       newEnergy -= 1;
     }
 
-    if (newEnergy !== a.energy) {
-      updateAgent(ctx, state, id, { energy: newEnergy });
+    const newHealth = applyPassiveHealthRegen(newEnergy, a.health);
+
+    if (newEnergy !== a.energy || newHealth !== a.health) {
+      updateAgent(ctx, state, id, { energy: newEnergy, health: newHealth });
     }
   }
 }

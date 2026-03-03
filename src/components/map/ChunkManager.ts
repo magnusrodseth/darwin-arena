@@ -1,6 +1,7 @@
-import { Container } from 'pixi.js';
+import { Container, type Texture } from 'pixi.js';
 import { Viewport } from 'pixi-viewport';
 import { ChunkContainer, type TileData } from './TileRenderer';
+import type { TileTextureMap } from './TileTextures';
 
 const TILE_SIZE = 16;
 const CHUNK_TILES = 16;
@@ -16,7 +17,10 @@ export class ChunkManager {
   private tilesByChunk = new Map<string, TileData[]>();
   readonly container: Container;
 
-  constructor() {
+  constructor(
+    private tileTextures: TileTextureMap,
+    private foodTextures: Texture[],
+  ) {
     this.container = new Container();
   }
 
@@ -82,7 +86,7 @@ export class ChunkManager {
         if (!this.chunks.has(key)) {
           const tiles = this.tilesByChunk.get(key);
           if (tiles && tiles.length > 0) {
-            const chunk = new ChunkContainer(cx, cy);
+            const chunk = new ChunkContainer(cx, cy, this.tileTextures, this.foodTextures);
             chunk.setTiles(tiles);
             this.chunks.set(key, chunk);
             this.container.addChild(chunk);

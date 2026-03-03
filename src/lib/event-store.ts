@@ -10,6 +10,8 @@ export interface CombatEventData {
   damage: number;
   attackerName: string;
   defenderName: string;
+  attackerId: bigint;
+  defenderId: bigint;
 }
 
 export interface SignalEventData {
@@ -24,6 +26,7 @@ export interface DeathEventData {
   y: number;
   agentName: string;
   causeOfDeath: string;
+  agentId: bigint;
 }
 
 export interface BirthEventData {
@@ -31,6 +34,7 @@ export interface BirthEventData {
   y: number;
   offspringName: string;
   generation: number;
+  offspringId: bigint;
 }
 
 type EventCallback<T> = (event: T) => void;

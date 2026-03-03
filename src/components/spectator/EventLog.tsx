@@ -10,6 +10,7 @@ interface LogEntry {
   tick: string;
   type: 'combat' | 'death' | 'birth' | 'world' | 'cycle' | 'persistent';
   message: string;
+  agentId?: bigint;
 }
 
 const TYPE_COLORS: Record<LogEntry['type'], string> = {
@@ -30,7 +31,11 @@ const TYPE_LABELS: Record<LogEntry['type'], string> = {
   persistent: 'Event',
 };
 
-export function EventLog() {
+interface EventLogProps {
+  onSelectAgent?: (agentId: bigint) => void;
+}
+
+export function EventLog({ onSelectAgent }: EventLogProps) {
   const [events, setEvents] = useState<LogEntry[]>([]);
   const scrollRef = useRef<HTMLDivElement>(null);
 
@@ -69,6 +74,7 @@ export function EventLog() {
             tick: '?',
             type: 'combat' as const,
             message: `${e.attackerName} hit ${e.defenderName} for ${e.damage} dmg`,
+            agentId: e.attackerId,
           },
         ].slice(-MAX_EVENTS),
       );
@@ -83,6 +89,7 @@ export function EventLog() {
             tick: '?',
             type: 'death' as const,
             message: `${e.agentName} died: ${e.causeOfDeath}`,
+            agentId: e.agentId,
           },
         ].slice(-MAX_EVENTS),
       );
@@ -97,6 +104,7 @@ export function EventLog() {
             tick: '?',
             type: 'birth' as const,
             message: `${e.offspringName} born (Gen ${e.generation})`,
+            agentId: e.offspringId,
           },
         ].slice(-MAX_EVENTS),
       );
@@ -130,7 +138,14 @@ export function EventLog() {
             {events.map((event) => (
               <li
                 key={event.id}
-                className="rounded px-2 py-1 text-xs hover:bg-muted/50"
+                className={`rounded px-2 py-1 text-xs hover:bg-muted/50${
+                  event.agentId ? ' cursor-pointer' : ''
+                }`}
+                onClick={
+                  event.agentId
+                    ? () => onSelectAgent?.(event.agentId!)
+                    : undefined
+                }
               >
                 <span className={`font-mono ${TYPE_COLORS[event.type]}`}>
                   [{TYPE_LABELS[event.type]}]

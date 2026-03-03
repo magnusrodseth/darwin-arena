@@ -1,13 +1,21 @@
-import { useEffect, useRef, useCallback } from 'react';
-import { Application } from 'pixi.js';
+import { useEffect, useRef, useCallback, forwardRef, useImperativeHandle } from 'react';
+import { Application, Assets } from 'pixi.js';
 import { Viewport } from 'pixi-viewport';
 import { ChunkManager } from './ChunkManager';
 import { AgentRenderer, type AgentData } from './AgentRenderer';
 import { EffectRenderer } from './EffectRenderer';
 import { OverlayRenderer } from './OverlayRenderer';
 import type { TileData } from './TileRenderer';
+import { loadTileTextures, tilesetUrl } from './TileTextures';
+import { loadAnimalTextures } from './AnimalTextures';
+import { loadFoodTextures } from './FoodTextures';
 
 const TILE_SIZE = 16;
+
+export interface PixiCanvasHandle {
+  panTo(worldX: number, worldY: number): void;
+  getAgentWorldPos(id: bigint): { x: number; y: number } | null;
+}
 
 interface PixiCanvasProps {
   tiles: TileData[];
@@ -15,6 +23,8 @@ interface PixiCanvasProps {
   dayNight: string;
   season: string;
   onTileHover?: (tile: TileData | null) => void;
+  onAgentClick?: (agentId: bigint) => void;
+  selectedAgentId?: bigint | null;
 }
 
 /**
@@ -25,7 +35,10 @@ interface PixiCanvasProps {
  * - Effect layer for transient visual effects
  * - Day/night and season overlays
  */
-export function PixiCanvas({ tiles, agents, dayNight, season, onTileHover }: PixiCanvasProps) {
+export const PixiCanvas = forwardRef<PixiCanvasHandle, PixiCanvasProps>(function PixiCanvas(
+  { tiles, agents, dayNight, season, onTileHover, onAgentClick, selectedAgentId },
+  ref,
+) {
   const containerRef = useRef<HTMLDivElement>(null);
   const appRef = useRef<Application | null>(null);
   const viewportRef = useRef<Viewport | null>(null);
@@ -37,8 +50,28 @@ export function PixiCanvas({ tiles, agents, dayNight, season, onTileHover }: Pix
   const onTileHoverRef = useRef(onTileHover);
   const tileMapRef = useRef<Map<string, TileData>>(new Map());
 
-  // Keep callback ref in sync
+  const onAgentClickRef = useRef(onAgentClick);
+
+  // Keep callback refs in sync
   onTileHoverRef.current = onTileHover;
+  onAgentClickRef.current = onAgentClick;
+
+  // Imperative handle for parent to pan camera and query agent positions
+  useImperativeHandle(ref, () => ({
+    panTo(worldX: number, worldY: number) {
+      const vp = viewportRef.current;
+      if (!vp) return;
+      const targetScale = Math.max(vp.scale.x, 1.5);
+      vp.animate({
+        position: { x: worldX, y: worldY },
+        scale: targetScale,
+        time: 400,
+      });
+    },
+    getAgentWorldPos(id: bigint) {
+      return agentRendererRef.current?.getAgentWorldPos(id) ?? null;
+    },
+  }), []);
 
   // Initialize PixiJS application
   useEffect(() => {
@@ -56,8 +89,18 @@ export function PixiCanvas({ tiles, agents, dayNight, season, onTileHover }: Pix
         resolution: window.devicePixelRatio || 1,
         autoDensity: true,
       })
-      .then(() => {
+      .then(async () => {
         if (!mounted || !container) {
+          app.destroy(true, { children: true, texture: true });
+          return;
+        }
+
+        const [tileTextures, animalTextures, foodTextures] = await Promise.all([
+          loadTileTextures(),
+          loadAnimalTextures(),
+          loadFoodTextures(),
+        ]);
+        if (!mounted) {
           app.destroy(true, { children: true, texture: true });
           return;
         }
@@ -86,8 +129,8 @@ export function PixiCanvas({ tiles, agents, dayNight, season, onTileHover }: Pix
         viewportRef.current = viewport;
 
         // Create renderers
-        const chunkManager = new ChunkManager();
-        const agentRenderer = new AgentRenderer();
+        const chunkManager = new ChunkManager(tileTextures, foodTextures);
+        const agentRenderer = new AgentRenderer(animalTextures);
         const effectRenderer = new EffectRenderer();
         const overlayRenderer = new OverlayRenderer(
           app.screen.width,
@@ -107,6 +150,18 @@ export function PixiCanvas({ tiles, agents, dayNight, season, onTileHover }: Pix
         agentRendererRef.current = agentRenderer;
         effectRendererRef.current = effectRenderer;
         overlayRendererRef.current = overlayRenderer;
+
+        // Wire agent click callback
+        agentRenderer.setOnAgentClick((agentId) => {
+          onAgentClickRef.current?.(agentId);
+        });
+
+        // Deselect on background click — pixi-viewport fires 'clicked' for
+        // click-without-drag. Agent pointerdown calls stopPropagation, so
+        // viewport won't fire 'clicked' for clicks on agent sprites.
+        viewport.on('clicked', () => {
+          onAgentClickRef.current?.(0n); // 0n signals deselect
+        });
 
         // Viewport movement → update visible chunks
         const onViewportMoved = () => {
@@ -154,6 +209,8 @@ export function PixiCanvas({ tiles, agents, dayNight, season, onTileHover }: Pix
       effectRendererRef.current = null;
       overlayRendererRef.current = null;
       viewportRef.current = null;
+
+      Assets.unload(tilesetUrl);
 
       // Only destroy if init() completed — otherwise ResizePlugin._cancelResize
       // hasn't been assigned yet and destroy() will throw.
@@ -231,6 +288,11 @@ export function PixiCanvas({ tiles, agents, dayNight, season, onTileHover }: Pix
     };
   }, [addDamageNumber, addSignalBubble, addDeathFlash, addBirthSparkle]);
 
+  // Sync selected agent into AgentRenderer
+  useEffect(() => {
+    agentRendererRef.current?.setSelectedAgent(selectedAgentId ?? null);
+  }, [selectedAgentId]);
+
   const resetView = useCallback(() => {
     viewportRef.current?.animate({
       position: { x: 0, y: 0 },
@@ -264,7 +326,7 @@ export function PixiCanvas({ tiles, agents, dayNight, season, onTileHover }: Pix
       </div>
     </div>
   );
-}
+});
 
 /** Adjust rendering detail based on zoom level */
 function updateZoomLevels(viewport: Viewport, agentRenderer: AgentRenderer) {

@@ -1,4 +1,5 @@
-import { Container, Graphics, Text, TextStyle } from 'pixi.js';
+import { AnimatedSprite, Container, Graphics, Text, TextStyle } from 'pixi.js';
+import type { AnimalTextureMap } from './AnimalTextures';
 
 const TILE_SIZE = 16;
 const HEALTH_BAR_WIDTH = 14;
@@ -21,7 +22,7 @@ export interface AgentData {
 
 interface AgentSprite {
   container: Container;
-  body: Text; // Changed from Graphics to Text for emoji support
+  body: AnimatedSprite | Text;
   healthBar: Graphics;
   label: Text;
   lastX: number;
@@ -36,13 +37,15 @@ const LABEL_STYLE = new TextStyle({
   fill: 0xffffff,
   fontFamily: 'monospace',
   align: 'center',
+  stroke: { color: 0x000000, width: 2 },
 });
 
 const NPC_LABEL_STYLE = new TextStyle({
   fontSize: 5,
-  fill: 0x999999,
+  fill: 0xcccccc,
   fontFamily: 'monospace',
   align: 'center',
+  stroke: { color: 0x000000, width: 2 },
 });
 
 const EMOJI_STYLE = new TextStyle({
@@ -66,10 +69,55 @@ const AGENT_EMOJI: Record<string | 'player', string> = {
  */
 export class AgentRenderer {
   private sprites = new Map<string, AgentSprite>();
+  private animalTextures: AnimalTextureMap;
+  private onAgentClickCb: ((agentId: bigint) => void) | null = null;
+  private selectedAgentId: bigint | null = null;
+  private selectionRing: Graphics;
+  private selectionPulse = 0;
+  private agentLayer: Container;
+  private ringLayer: Container;
   readonly container: Container;
 
-  constructor() {
+  constructor(animalTextures: AnimalTextureMap) {
     this.container = new Container();
+    this.animalTextures = animalTextures;
+
+    // Agent sprites go into agentLayer; ring sits on top in ringLayer
+    this.agentLayer = new Container();
+    this.ringLayer = new Container();
+    this.container.addChild(this.agentLayer);
+    this.container.addChild(this.ringLayer);
+
+    // Selection ring — pulsing circle drawn around the selected agent
+    this.selectionRing = new Graphics();
+    this.selectionRing.visible = false;
+    this.ringLayer.addChild(this.selectionRing);
+  }
+
+  setOnAgentClick(cb: ((agentId: bigint) => void) | null) {
+    this.onAgentClickCb = cb;
+  }
+
+  setSelectedAgent(id: bigint | null) {
+    this.selectedAgentId = id;
+    if (!id) {
+      this.selectionRing.visible = false;
+      return;
+    }
+    // Position the ring immediately if sprite exists
+    const sprite = this.sprites.get(id.toString());
+    if (sprite) {
+      this.selectionRing.visible = true;
+      this.selectionRing.x = sprite.container.x;
+      this.selectionRing.y = sprite.container.y;
+    }
+  }
+
+  /** Get current world-pixel position of an agent */
+  getAgentWorldPos(id: bigint): { x: number; y: number } | null {
+    const sprite = this.sprites.get(id.toString());
+    if (!sprite) return null;
+    return { x: sprite.container.x, y: sprite.container.y };
   }
 
   /** Sync all agents — add new, update existing, remove dead */
@@ -95,14 +143,14 @@ export class AgentRenderer {
         // Create new agent sprite
         const sprite = this.createAgentSprite(agent);
         this.sprites.set(key, sprite);
-        this.container.addChild(sprite.container);
+        this.agentLayer.addChild(sprite.container);
       }
     }
 
     // Remove dead agents
     for (const [key, sprite] of this.sprites) {
       if (!activeIds.has(key)) {
-        this.container.removeChild(sprite.container);
+        this.agentLayer.removeChild(sprite.container);
         sprite.container.destroy({ children: true });
         this.sprites.delete(key);
       }
@@ -119,6 +167,22 @@ export class AgentRenderer {
         const y = lerp(sprite.lastY, sprite.targetY, t);
         sprite.container.x = x * TILE_SIZE + TILE_SIZE / 2;
         sprite.container.y = y * TILE_SIZE + TILE_SIZE / 2;
+      }
+    }
+
+    // Animate selection ring
+    if (this.selectedAgentId && this.selectionRing.visible) {
+      const sprite = this.sprites.get(this.selectedAgentId.toString());
+      if (sprite) {
+        this.selectionRing.x = sprite.container.x;
+        this.selectionRing.y = sprite.container.y;
+        this.selectionPulse += dt / 600;
+        const pulse = 1 + 0.15 * Math.sin(this.selectionPulse * Math.PI * 2);
+        this.selectionRing.clear();
+        this.selectionRing.circle(0, 0, 12 * pulse);
+        this.selectionRing.stroke({ color: 0x00ccff, width: 1.5, alpha: 0.8 });
+      } else {
+        this.selectionRing.visible = false;
       }
     }
   }
@@ -141,12 +205,30 @@ export class AgentRenderer {
 
   private createAgentSprite(agent: AgentData): AgentSprite {
     const cont = new Container();
+    cont.eventMode = 'static';
+    cont.cursor = 'pointer';
+    cont.on('pointerdown', (e) => {
+      e.stopPropagation();
+      this.onAgentClickCb?.(agent.id);
+    });
     const isNpc = !!agent.npcType;
 
-    // Body — emoji based on agent type
-    const emoji = isNpc ? (AGENT_EMOJI[agent.npcType!] ?? '❓') : AGENT_EMOJI.player;
-    const body = new Text({ text: emoji, style: EMOJI_STYLE });
-    body.anchor.set(0.5, 0.5);
+    // Body — use animated sprite if textures exist for this animal, else emoji fallback
+    const namePrefix = agent.name.split('-')[0];
+    const frames = this.animalTextures[namePrefix];
+
+    let body: AnimatedSprite | Text;
+    if (frames) {
+      const sprite = new AnimatedSprite(frames);
+      sprite.animationSpeed = 0.05;
+      sprite.anchor.set(0.5, 0.5);
+      sprite.play();
+      body = sprite;
+    } else {
+      const emoji = isNpc ? (AGENT_EMOJI[agent.npcType!] ?? '❓') : AGENT_EMOJI.player;
+      body = new Text({ text: emoji, style: EMOJI_STYLE });
+      body.anchor.set(0.5, 0.5);
+    }
     cont.addChild(body);
 
     // Health bar
@@ -186,12 +268,16 @@ export class AgentRenderer {
 
   private drawHealthBar(g: Graphics, health: number) {
     const pct = Math.max(0, Math.min(1, health / 50));
+    const x = -HEALTH_BAR_WIDTH / 2;
+    // Border
+    g.rect(x - 1, -1, HEALTH_BAR_WIDTH + 2, HEALTH_BAR_HEIGHT + 2);
+    g.fill({ color: 0x000000, alpha: 0.9 });
     // Background
-    g.rect(-HEALTH_BAR_WIDTH / 2, 0, HEALTH_BAR_WIDTH, HEALTH_BAR_HEIGHT);
+    g.rect(x, 0, HEALTH_BAR_WIDTH, HEALTH_BAR_HEIGHT);
     g.fill({ color: 0x333333, alpha: 0.8 });
     // Fill
     const fillColor = pct > 0.5 ? 0x00cc00 : pct > 0.25 ? 0xcccc00 : 0xcc0000;
-    g.rect(-HEALTH_BAR_WIDTH / 2, 0, HEALTH_BAR_WIDTH * pct, HEALTH_BAR_HEIGHT);
+    g.rect(x, 0, HEALTH_BAR_WIDTH * pct, HEALTH_BAR_HEIGHT);
     g.fill(fillColor);
   }
 

@@ -2,7 +2,7 @@ import { createFileRoute } from '@tanstack/react-router';
 import { lazy, Suspense, useMemo, useRef, useEffect, useState, useCallback } from 'react';
 import { useSpacetimeDBQuery } from 'spacetimedb/tanstack';
 import { tables } from '@/module_bindings';
-import type { PixiCanvasElement } from '@/components/map/PixiCanvas';
+import type { PixiCanvasElement, PixiCanvasHandle } from '@/components/map/PixiCanvas';
 import type { TileData } from '@/components/map/TileRenderer';
 import type { AgentData } from '@/components/map/AgentRenderer';
 import { DevErrorFallback } from '@/components/DevErrorFallback';
@@ -28,9 +28,11 @@ type SidebarTab = 'events' | 'signals' | 'leaderboard';
 
 function WatchPage() {
   const canvasRef = useRef<HTMLDivElement>(null);
+  const pixiRef = useRef<PixiCanvasHandle>(null);
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [sidebarTab, setSidebarTab] = useState<SidebarTab>('events');
   const [selectedAgentId, setSelectedAgentId] = useState<bigint | null>(null);
+  const [following, setFollowing] = useState(false);
   const [hoveredTile, setHoveredTile] = useState<TileData | null>(null);
 
   const [tileRows] = useSpacetimeDBQuery(tables.tile);
@@ -109,8 +111,51 @@ function WatchPage() {
     };
   }, []);
 
+  // Select an agent (from event log, leaderboard, or map click)
+  const handleSelectAgent = useCallback(
+    (agentId: bigint) => {
+      if (agentId === 0n) {
+        // Deselect signal from background click
+        setSelectedAgentId(null);
+        setFollowing(false);
+        return;
+      }
+      setSelectedAgentId(agentId);
+      // Pan camera to the agent, or auto-follow if sprite isn't rendered yet
+      const pos = pixiRef.current?.getAgentWorldPos(agentId);
+      if (pos) {
+        setFollowing(false);
+        pixiRef.current?.panTo(pos.x, pos.y);
+      } else {
+        setFollowing(true);
+      }
+    },
+    [],
+  );
+
   const handleFollow = useCallback(() => {
-    // TODO: implement camera follow mode
+    setFollowing((prev) => !prev);
+  }, []);
+
+  // Camera tracking: when following, re-pan each time agents update
+  useEffect(() => {
+    if (!following || !selectedAgentId) return;
+    const pos = pixiRef.current?.getAgentWorldPos(selectedAgentId);
+    if (pos) {
+      pixiRef.current?.panTo(pos.x, pos.y);
+    }
+  }, [following, selectedAgentId, agents]);
+
+  // Escape key → deselect + stop following
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setSelectedAgentId(null);
+        setFollowing(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
   return (
@@ -125,11 +170,14 @@ function WatchPage() {
           }
         >
           <PixiCanvas
+            ref={pixiRef}
             tiles={tiles}
             agents={agents}
             dayNight={dayNight}
             season={season}
             onTileHover={setHoveredTile}
+            onAgentClick={handleSelectAgent}
+            selectedAgentId={selectedAgentId}
           />
         </Suspense>
 
@@ -191,10 +239,23 @@ function WatchPage() {
                 giftsGivenCount: selectedAgent.giftsGivenCount,
                 offspringCount: selectedAgent.offspringCount,
                 npcType: selectedAgent.npcType ?? undefined,
+                pendingAction: selectedAgent.pendingAction ?? undefined,
+                drive: selectedAgent.drive,
+                primaryValue: selectedAgent.primaryValue,
+                secondaryValue: selectedAgent.secondaryValue,
+                aggression: selectedAgent.aggression,
+                trust: selectedAgent.trust,
+                curiosity: selectedAgent.curiosity,
+                generosity: selectedAgent.generosity,
+                sociability: selectedAgent.sociability,
               }}
               currentTick={currentTick}
+              isFollowing={following}
               onFollow={handleFollow}
-              onClose={() => setSelectedAgentId(null)}
+              onClose={() => {
+                setSelectedAgentId(null);
+                setFollowing(false);
+              }}
             />
           </div>
         )}
@@ -229,9 +290,9 @@ function WatchPage() {
 
           {/* Sidebar content */}
           <div className="flex-1 overflow-hidden">
-            {sidebarTab === 'events' && <EventLog />}
+            {sidebarTab === 'events' && <EventLog onSelectAgent={handleSelectAgent} />}
             {sidebarTab === 'signals' && <SignalStream />}
-            {sidebarTab === 'leaderboard' && <LeaderboardPanel />}
+            {sidebarTab === 'leaderboard' && <LeaderboardPanel onSelectAgent={handleSelectAgent} />}
           </div>
         </div>
       ) : (

@@ -21,10 +21,10 @@ export const NPC_GENE_RANGES: Record<NpcType, GeneRange> = {
 
 /** Name prefixes per archetype */
 export const NPC_NAME_PREFIXES: Record<NpcType, string[]> = {
-  grazer:    ['Elk', 'Gazelle', 'Doe', 'Bison', 'Hare'],
-  predator:  ['Wolf', 'Lynx', 'Viper', 'Hawk', 'Fox'],
-  scavenger: ['Crow', 'Vulture', 'Raven', 'Jackal', 'Hyena'],
-  hive:      ['Ant', 'Bee', 'Wasp', 'Termite', 'Hornet'],
+  grazer:    ['Sheep', 'Pig', 'Goose', 'Chicken', 'Turtle'],
+  predator:  ['Wolf', 'Fox', 'Boar', 'Cat'],
+  scavenger: ['Crab', 'Frog', 'Toad', 'Skunk'],
+  hive:      ['Chick', 'Porcupine'],
 };
 
 /** Personality defaults per archetype (temperament axes -3 to +3) */

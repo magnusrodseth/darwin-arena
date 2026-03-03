@@ -5,6 +5,7 @@ import {
   canForage,
   calculateForageYield,
   resolveForageContention,
+  getBiomeBaseRespawnTicks,
 } from '../domain/forage';
 import { addEnergy } from '../domain/energy';
 import { getSeason, calculateFoodRespawnDelay } from '../domain/seasons';
@@ -64,7 +65,8 @@ export function resolveForaging(ctx: TickCtx, state: TickState): void {
       updateTile(ctx, state, tileRow, { carrionEnergy: 0 });
     } else if (td.foodAvailable) {
       const season = getSeason(Number(state.currentTick));
-      const respawnDelay = calculateFoodRespawnDelay(50, season);
+      const baseTicks = getBiomeBaseRespawnTicks(td.tileType);
+      const respawnDelay = calculateFoodRespawnDelay(baseTicks, season);
       updateTile(ctx, state, tileRow, {
         foodAvailable: false,
         foodRespawnTick: state.nextTick + BigInt(respawnDelay),

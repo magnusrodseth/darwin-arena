@@ -84,6 +84,8 @@ const onConnect = (conn: DbConnection, identity: Identity, token: string) => {
       damage: event.damage,
       attackerName: event.attackerName,
       defenderName: event.defenderName,
+      attackerId: event.attackerId,
+      defenderId: event.defenderId,
     });
   });
   conn.db.deathEvent.onInsert((_ctx, event) => {
@@ -93,6 +95,7 @@ const onConnect = (conn: DbConnection, identity: Identity, token: string) => {
       y: event.y,
       agentName: event.agentName,
       causeOfDeath: event.causeOfDeath,
+      agentId: event.agentId,
     });
   });
   conn.db.birthEvent.onInsert((_ctx, event) => {
@@ -102,6 +105,7 @@ const onConnect = (conn: DbConnection, identity: Identity, token: string) => {
       y: event.y,
       offspringName: event.offspringName,
       generation: event.generation,
+      offspringId: event.offspringId,
     });
   });
   conn.db.worldChangeEvent.onInsert((_ctx, event) => {

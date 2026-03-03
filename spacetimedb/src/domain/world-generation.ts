@@ -3,6 +3,20 @@ import type { Rng } from './rng';
 import { nextInt, nextFloat, nextBool } from './rng';
 import { chebyshevDistance } from './spatial';
 
+// ─── Food initialization ───
+
+const INITIAL_FOOD_CHANCE: Partial<Record<TileType, number>> = {
+  forest:   0.30,
+  plains:   0.20,
+  cave:     0.25,
+  mountain: 0.10,
+};
+
+function rollInitialFood(tileType: TileType, roll: number): boolean {
+  const chance = INITIAL_FOOD_CHANCE[tileType] ?? 0;
+  return roll < chance;
+}
+
 // ─── Step 3.2: Origin Island Generation ───
 
 const ORIGIN_SIZE = 64;
@@ -37,13 +51,9 @@ export function generateOriginIsland(rng: Rng): [TileData[], Rng] {
       const [tileType, rng2] = selectBiome(currentRng, dist);
       currentRng = rng2;
 
-      // Only ~30% of forest tiles start with food for scarcity
-      let foodAvailable = false;
-      if (tileType === 'forest') {
-        const [foodRoll, rng3] = nextFloat(currentRng);
-        currentRng = rng3;
-        foodAvailable = foodRoll < 0.3;
-      }
+      const [foodRoll, rng3] = nextFloat(currentRng);
+      currentRng = rng3;
+      const foodAvailable = rollInitialFood(tileType, foodRoll);
 
       tiles.push({
         x,
@@ -176,13 +186,9 @@ export function growContinent(
     );
     currentRng = rng4;
 
-    // Only ~30% of forest tiles start with food for scarcity
-    let foodAvailable = false;
-    if (biome === 'forest') {
-      const [foodRoll, rng5] = nextFloat(currentRng);
-      currentRng = rng5;
-      foodAvailable = foodRoll < 0.3;
-    }
+    const [foodRoll, rng5] = nextFloat(currentRng);
+    currentRng = rng5;
+    const foodAvailable = rollInitialFood(biome, foodRoll);
 
     const tile: TileData = {
       x: pos.x,
@@ -301,12 +307,9 @@ export function emergeIsland(
   const [centerBiome, rng3] = selectBiome(currentRng, 0.5);
   currentRng = rng3;
 
-  let centerFood = false;
-  if (centerBiome === 'forest') {
-    const [foodRoll, rng3b] = nextFloat(currentRng);
-    currentRng = rng3b;
-    centerFood = foodRoll < 0.3;
-  }
+  const [centerFoodRoll, rng3b] = nextFloat(currentRng);
+  currentRng = rng3b;
+  const centerFood = rollInitialFood(centerBiome, centerFoodRoll);
 
   tiles.push({
     x: center.x,
@@ -347,12 +350,9 @@ export function emergeIsland(
     const [biome, rng6] = selectBiome(currentRng, distFromCenter / maxRadius);
     currentRng = rng6;
 
-    let foodAvail = false;
-    if (biome === 'forest') {
-      const [foodRoll, rng7] = nextFloat(currentRng);
-      currentRng = rng7;
-      foodAvail = foodRoll < 0.3;
-    }
+    const [foodRollE, rng7] = nextFloat(currentRng);
+    currentRng = rng7;
+    const foodAvail = rollInitialFood(biome, foodRollE);
 
     tiles.push({
       x: pos.x,

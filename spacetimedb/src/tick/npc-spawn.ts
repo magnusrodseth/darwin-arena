@@ -90,10 +90,18 @@ export function manageNpcPopulation(ctx: TickCtx, state: TickState): void {
   }
 
   let spawned = 0;
-  let deficitIdx = 0;
+  let typeIdx = 0;
 
-  while (spawned < NPC_SPAWN_BATCH_SIZE && deficitIdx < deficits.length) {
-    const { npcType } = deficits[deficitIdx];
+  while (spawned < NPC_SPAWN_BATCH_SIZE && deficits.some(d => d.deficit > 0)) {
+    // Round-robin: skip types with no remaining deficit
+    let attempts = 0;
+    while (deficits[typeIdx].deficit <= 0 && attempts < deficits.length) {
+      typeIdx = (typeIdx + 1) % deficits.length;
+      attempts++;
+    }
+    if (attempts >= deficits.length) break;
+
+    const { npcType } = deficits[typeIdx];
 
     // Pick spawn region
     const regionId = selectSpawnRegion(continents);
@@ -109,7 +117,8 @@ export function manageNpcPopulation(ctx: TickCtx, state: TickState): void {
     state.rng.value = rng1;
 
     if (!spawnPos) {
-      deficitIdx++;
+      // Advance to next type on spawn failure
+      typeIdx = (typeIdx + 1) % deficits.length;
       continue;
     }
 
@@ -216,11 +225,9 @@ export function manageNpcPopulation(ctx: TickCtx, state: TickState): void {
     state.birthCount++;
     spawned++;
 
-    // Rotate through deficit types
-    deficits[deficitIdx].deficit--;
-    if (deficits[deficitIdx].deficit <= 0) {
-      deficitIdx++;
-    }
+    // Decrement deficit and advance to next type (round-robin)
+    deficits[typeIdx].deficit--;
+    typeIdx = (typeIdx + 1) % deficits.length;
   }
 
   // Update world state counters

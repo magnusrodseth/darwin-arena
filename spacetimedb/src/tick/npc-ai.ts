@@ -105,15 +105,16 @@ function pseudoRandomDirection(tick: bigint, agentId: bigint): Direction {
 // ── Decision Trees ──
 
 function grazerDecision(agent: AgentRow, perc: Perception, state: TickState): AgentAction | null {
-  // Rest if low health
+  // Forage if on food tile — always takes priority, even when health is low
+  // (eating is the only way to survive starvation; resting without food is a death spiral)
+  if (perc.onFood || perc.onCarrion) return { action: 'forage' };
+
+  // Rest if low health (only when not on food)
   if (agent.health < 30) return { action: 'rest' };
 
   // Flee threats (strength >= self+3)
   const threat = perc.nearbyAgents.find(a => a.strength >= agent.strength + 3);
   if (threat) return { action: 'move', direction: directionAway(agent, threat) };
-
-  // Forage if on food tile
-  if (perc.onFood || perc.onCarrion) return { action: 'forage' };
 
   // Seek nearest visible food
   const food = nearest(agent, perc.visibleFood);
@@ -139,7 +140,10 @@ function grazerDecision(agent: AgentRow, perc: Perception, state: TickState): Ag
 }
 
 function predatorDecision(agent: AgentRow, perc: Perception, state: TickState): AgentAction | null {
-  // Rest if low health
+  // Forage carrion if available — takes priority over resting to prevent death spiral
+  if (perc.onCarrion) return { action: 'forage' };
+
+  // Rest if low health (only when no immediate food available)
   if (agent.health < 25) return { action: 'rest' };
 
   // Attack weakest adjacent agent with strength < self-2 (prefer grazers)
@@ -335,7 +339,9 @@ export function computeNpcActions(ctx: TickCtx, state: TickState): void {
     if (!action) continue;
 
     // Write pendingAction on agent and push to actionGroups
-    const actionJson = JSON.stringify(action);
+    const actionJson = JSON.stringify(action, (_k, v) =>
+      typeof v === 'bigint' ? v.toString() : v,
+    );
     updateAgent(ctx, state, agent.id.toString(), { pendingAction: actionJson });
 
     const actionType = action.action;

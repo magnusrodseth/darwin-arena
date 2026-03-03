@@ -45,10 +45,10 @@ export function resolveGifts(ctx: TickCtx, state: TickState): void {
       ...(isNewGifter ? { giftsReceivedUnique: target.giftsReceivedUnique + 1 } : {}),
     });
 
-    // Update or create gift log — use giver index for O(k) lookup instead of full table scan
+    // Update or create gift log
     let existingLog = null;
-    for (const log of ctx.db.giftLog.gift_log_giver_id.filter(a.id)) {
-      if (log.receiverId === giftData.targetId) {
+    for (const log of ctx.db.giftLog.iter()) {
+      if (log.giverId === a.id && log.receiverId === giftData.targetId) {
         existingLog = log;
         break;
       }

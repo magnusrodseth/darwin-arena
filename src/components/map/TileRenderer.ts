@@ -1,5 +1,6 @@
-import { Container, Graphics, Text, TextStyle } from 'pixi.js';
-import { FOOD_GLOW, CARRION_COLOR } from '@/lib/colors';
+import { Container, Graphics, Sprite, type Texture } from 'pixi.js';
+import { TILE_COLORS, CARRION_COLOR } from '@/lib/colors';
+import type { TileTextureMap } from './TileTextures';
 
 const TILE_SIZE = 16;
 
@@ -12,26 +13,9 @@ export interface TileData {
   carrionEnergy: number;
 }
 
-// Emoji tiles for each terrain type
-const TILE_EMOJI: Record<string, string> = {
-  grass: '🟩',
-  plains: '🟩',
-  forest: '🌲',
-  water: '🌊',
-  shallow_water: '💧',
-  cave: '⛰️',
-  mountain: '⛰️',
-  desert: '🟨',
-};
-
-const EMOJI_STYLE = new TextStyle({
-  fontSize: TILE_SIZE,
-  align: 'center',
-});
-
 /**
  * Renders a chunk of 16x16 tiles as a single Container.
- * Each tile is rendered as an emoji based on its tileType.
+ * Each tile is rendered as a sprite from the tileset, with a colored rect fallback.
  */
 export class ChunkContainer extends Container {
   private tileGraphics = new Map<string, Container>();
@@ -39,13 +23,47 @@ export class ChunkContainer extends Container {
   constructor(
     public readonly chunkX: number,
     public readonly chunkY: number,
+    private tileTextures: TileTextureMap,
+    private foodTextures: Texture[],
   ) {
     super();
     this.position.set(chunkX * TILE_SIZE * 16, chunkY * TILE_SIZE * 16);
   }
 
+  private createTileDisplay(tile: TileData): Container {
+    const container = new Container();
+
+    const tex = this.tileTextures[tile.tileType];
+    if (tex) {
+      const sprite = new Sprite(tex);
+      container.addChild(sprite);
+    } else {
+      const color = TILE_COLORS[tile.tileType] ?? 0x333333;
+      const g = new Graphics();
+      g.rect(0, 0, TILE_SIZE, TILE_SIZE);
+      g.fill({ color });
+      container.addChild(g);
+    }
+
+    if (tile.foodAvailable && this.foodTextures.length > 0) {
+      // Deterministic fruit selection based on tile position
+      const hash = ((tile.x * 2654435761) ^ (tile.y * 2246822519)) >>> 0;
+      const idx = hash % this.foodTextures.length;
+      const fruit = new Sprite(this.foodTextures[idx]);
+      container.addChild(fruit);
+    }
+
+    if (tile.carrionEnergy > 0) {
+      const carrion = new Graphics();
+      carrion.circle(TILE_SIZE / 2, TILE_SIZE / 2, 3);
+      carrion.fill({ color: CARRION_COLOR, alpha: 0.6 });
+      container.addChild(carrion);
+    }
+
+    return container;
+  }
+
   setTiles(tiles: TileData[]) {
-    // Clear existing
     for (const g of this.tileGraphics.values()) {
       g.destroy();
     }
@@ -57,31 +75,8 @@ export class ChunkContainer extends Container {
       const localY = tile.y - this.chunkY * 16;
       const key = `${localX},${localY}`;
 
-      const container = new Container();
+      const container = this.createTileDisplay(tile);
       container.position.set(localX * TILE_SIZE, localY * TILE_SIZE);
-
-      // Tile emoji
-      const emoji = TILE_EMOJI[tile.tileType] ?? '❓';
-      const text = new Text({ text: emoji, style: EMOJI_STYLE });
-      text.anchor.set(0.5, 0.5);
-      text.position.set(TILE_SIZE / 2, TILE_SIZE / 2);
-      container.addChild(text);
-
-      // Food glow overlay
-      if (tile.foodAvailable) {
-        const glow = new Graphics();
-        glow.rect(2, 2, TILE_SIZE - 4, TILE_SIZE - 4);
-        glow.fill({ color: FOOD_GLOW, alpha: 0.3 });
-        container.addChild(glow);
-      }
-
-      // Carrion indicator
-      if (tile.carrionEnergy > 0) {
-        const carrion = new Graphics();
-        carrion.circle(TILE_SIZE / 2, TILE_SIZE / 2, 3);
-        carrion.fill({ color: CARRION_COLOR, alpha: 0.6 });
-        container.addChild(carrion);
-      }
 
       this.addChild(container);
       this.tileGraphics.set(key, container);
@@ -99,29 +94,8 @@ export class ChunkContainer extends Container {
       this.removeChild(existing);
     }
 
-    const container = new Container();
+    const container = this.createTileDisplay(tile);
     container.position.set(localX * TILE_SIZE, localY * TILE_SIZE);
-
-    // Tile emoji
-    const emoji = TILE_EMOJI[tile.tileType] ?? '❓';
-    const text = new Text({ text: emoji, style: EMOJI_STYLE });
-    text.anchor.set(0.5, 0.5);
-    text.position.set(TILE_SIZE / 2, TILE_SIZE / 2);
-    container.addChild(text);
-
-    if (tile.foodAvailable) {
-      const glow = new Graphics();
-      glow.rect(2, 2, TILE_SIZE - 4, TILE_SIZE - 4);
-      glow.fill({ color: FOOD_GLOW, alpha: 0.3 });
-      container.addChild(glow);
-    }
-
-    if (tile.carrionEnergy > 0) {
-      const carrion = new Graphics();
-      carrion.circle(TILE_SIZE / 2, TILE_SIZE / 2, 3);
-      carrion.fill({ color: CARRION_COLOR, alpha: 0.6 });
-      container.addChild(carrion);
-    }
 
     this.addChild(container);
     this.tileGraphics.set(key, container);

@@ -1,6 +1,9 @@
 import type { TileType } from './types';
 
 const ENERGY_CAP = 100;
+const HEALTH_REGEN_AMOUNT = 1;
+const HEALTH_REGEN_ENERGY_THRESHOLD = 30;
+const HEALTH_CAP = 50;
 
 export function applyPassiveDecay(energy: number): number {
   return energy - 1;
@@ -37,4 +40,11 @@ export function addEnergy(energy: number, amount: number): number {
 
 export function hasEnoughEnergy(energy: number, cost: number): boolean {
   return energy >= cost;
+}
+
+export function applyPassiveHealthRegen(energy: number, health: number): number {
+  if (energy >= HEALTH_REGEN_ENERGY_THRESHOLD && health < HEALTH_CAP) {
+    return Math.min(health + HEALTH_REGEN_AMOUNT, HEALTH_CAP);
+  }
+  return health;
 }

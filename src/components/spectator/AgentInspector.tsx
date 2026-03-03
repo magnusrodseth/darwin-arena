@@ -18,8 +18,18 @@ interface AgentInspectorProps {
     giftsGivenCount: number;
     offspringCount: number;
     npcType?: string;
+    pendingAction?: string;
+    drive?: string;
+    primaryValue?: string;
+    secondaryValue?: string;
+    aggression?: number;
+    trust?: number;
+    curiosity?: number;
+    generosity?: number;
+    sociability?: number;
   };
   currentTick: bigint;
+  isFollowing: boolean;
   onFollow: () => void;
   onClose: () => void;
 }
@@ -27,6 +37,7 @@ interface AgentInspectorProps {
 export function AgentInspector({
   agent,
   currentTick,
+  isFollowing,
   onFollow,
   onClose,
 }: AgentInspectorProps) {
@@ -45,13 +56,22 @@ export function AgentInspector({
               Fauna: {agent.npcType}
             </Badge>
           )}
+          {agent.pendingAction && (
+            <Badge variant="secondary" className="text-[10px]">
+              {agent.pendingAction}
+            </Badge>
+          )}
         </div>
         <div className="flex gap-1">
           <button
             onClick={onFollow}
-            className="rounded bg-primary px-2 py-0.5 text-[10px] text-primary-foreground hover:bg-primary/80"
+            className={`rounded px-2 py-0.5 text-[10px] ${
+              isFollowing
+                ? 'bg-destructive text-destructive-foreground hover:bg-destructive/80'
+                : 'bg-primary text-primary-foreground hover:bg-primary/80'
+            }`}
           >
-            Follow
+            {isFollowing ? 'Unfollow' : 'Follow'}
           </button>
           <button
             onClick={onClose}
@@ -127,6 +147,30 @@ export function AgentInspector({
           <span className="font-mono">{agent.offspringCount}</span>
         </div>
       </div>
+
+      {/* Personality */}
+      {agent.drive && (
+        <div className="mt-2 flex flex-wrap items-center gap-1">
+          <Badge variant="outline" className="text-[10px]">
+            {agent.drive}
+          </Badge>
+          {agent.primaryValue && (
+            <Badge variant="secondary" className="text-[10px]">
+              {agent.primaryValue}
+            </Badge>
+          )}
+          {agent.secondaryValue && (
+            <Badge variant="secondary" className="text-[10px]">
+              {agent.secondaryValue}
+            </Badge>
+          )}
+          {agent.aggression != null && (
+            <span className="ml-2 text-[10px] text-muted-foreground">
+              AGG {agent.aggression} | TRS {agent.trust ?? '—'} | CUR {agent.curiosity ?? '—'} | GEN {agent.generosity ?? '—'} | SOC {agent.sociability ?? '—'}
+            </span>
+          )}
+        </div>
+      )}
     </div>
   );
 }

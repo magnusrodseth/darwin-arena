@@ -637,6 +637,23 @@ export const register_agent = spacetimedb.reducer(
 );
 
 // ============================================================
+// Restart Ticks Reducer (emergency use — re-inserts a tick_schedule row if empty)
+// ============================================================
+
+export const restart_ticks = spacetimedb.reducer({}, (ctx) => {
+  // Only allow if tick_schedule is empty (tick loop died)
+  for (const _row of ctx.db.tickSchedule.iter()) {
+    throw new SenderError('Tick scheduler is already running');
+  }
+  ctx.db.tickSchedule.insert({
+    scheduledId: 0n,
+    scheduledAt: ScheduleAt.time(
+      ctx.timestamp.microsSinceUnixEpoch + TICK_INTERVAL_MICROS
+    ),
+  });
+});
+
+// ============================================================
 // Submit Action Reducer
 // ============================================================
 
