@@ -108,19 +108,7 @@ export const PixiCanvas = forwardRef<PixiCanvasHandle, PixiCanvasProps>(function
         appRef.current = app;
         container.appendChild(app.canvas);
 
-        // Create deep water background texture (tiled behind viewport)
-        let deepWaterSprite: TilingSprite | null = null;
-        if (tileTextures.deep_water) {
-          deepWaterSprite = new TilingSprite({
-            texture: tileTextures.deep_water,
-            width: 8000,
-            height: 8000,
-          });
-          deepWaterSprite.position.set(-4000, -4000);
-          app.stage.addChild(deepWaterSprite);
-        }
-
-        // Create viewport
+        // Create viewport first so we can reference it in the bg sync callback
         const viewport = new Viewport({
           screenWidth: app.screen.width,
           screenHeight: app.screen.height,
@@ -137,6 +125,28 @@ export const PixiCanvas = forwardRef<PixiCanvasHandle, PixiCanvasProps>(function
           .clampZoom({ minScale: 0.02, maxScale: 4 });
 
         viewport.moveCenter(0, 0);
+
+        // Deep water background — screen-filling TilingSprite on the stage
+        // (below the viewport). tilePosition and tileScale sync with viewport
+        // pan/zoom so the ocean texture scrolls with the world.
+        let deepWaterSprite: TilingSprite | null = null;
+        if (tileTextures.deep_water) {
+          deepWaterSprite = new TilingSprite({
+            texture: tileTextures.deep_water,
+            width: app.screen.width,
+            height: app.screen.height,
+          });
+          app.stage.addChild(deepWaterSprite);
+
+          // Resize with the canvas
+          app.renderer.on('resize', (w: number, h: number) => {
+            if (deepWaterSprite) {
+              deepWaterSprite.width = w;
+              deepWaterSprite.height = h;
+            }
+          });
+        }
+
         app.stage.addChild(viewport);
         viewportRef.current = viewport;
 
@@ -175,13 +185,15 @@ export const PixiCanvas = forwardRef<PixiCanvasHandle, PixiCanvasProps>(function
           onAgentClickRef.current?.(0n); // 0n signals deselect
         });
 
-        // Viewport movement → update visible chunks
+        // Viewport movement → update visible chunks + sync background
         const onViewportMoved = () => {
           chunkManager.updateVisibleChunks(viewport);
           updateZoomLevels(viewport, agentRenderer);
+          syncDeepWater(viewport, deepWaterSprite);
         };
         viewport.on('moved', onViewportMoved);
         viewport.on('zoomed', onViewportMoved);
+        syncDeepWater(viewport, deepWaterSprite); // Initial sync
 
         // Ticker for animations
         app.ticker.add((ticker) => {
@@ -339,6 +351,22 @@ export const PixiCanvas = forwardRef<PixiCanvasHandle, PixiCanvasProps>(function
     </div>
   );
 });
+
+/**
+ * Sync the deep water background TilingSprite with viewport pan/zoom so the
+ * ocean texture appears to scroll with the world at the correct scale.
+ */
+function syncDeepWater(viewport: Viewport, sprite: TilingSprite | null) {
+  if (!sprite) return;
+  const scale = viewport.scale.x;
+  // World-origin in screen coordinates
+  const origin = viewport.toScreen(0, 0);
+  // Tile size in screen pixels at current zoom
+  const ts = TILE_SIZE * scale;
+  sprite.tileScale.set(scale, scale);
+  // Use modulo to keep tilePosition in [0, ts) so PixiJS tiles correctly
+  sprite.tilePosition.set(((origin.x % ts) + ts) % ts, ((origin.y % ts) + ts) % ts);
+}
 
 /** Adjust rendering detail based on zoom level */
 function updateZoomLevels(viewport: Viewport, agentRenderer: AgentRenderer) {

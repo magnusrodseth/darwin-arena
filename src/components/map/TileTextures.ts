@@ -37,7 +37,7 @@ const TILE_COORDS: Record<string, [number, number] | null> = {
  *   [0,1]: Light cyan/mint — shallow passable water
  */
 const WATER_COORDS: Record<string, [number, number]> = {
-  deep_water:    [0, 2], // Very dark navy — TilingSprite ocean background
+  deep_water:    [4, 1], // Dark navy with scale/bubble pattern — scrolling ocean background
   water:         [9, 1], // Dark navy with circular currents — impassable ocean border
   shallow_water: [0, 1], // Light cyan/mint — passable shallows
 };
@@ -54,7 +54,7 @@ const WATER_COORDS: Record<string, [number, number]> = {
  *   Row 8, col 0: Orange dirt/earth
  */
 const PIXEL_ART_COORDS: Record<string, [number, number]> = {
-  cave: [1, 4], // Solid gray pebbled stone floor
+  cave: [4, 0], // Organic cave-entrance corner — grass with dark transparent cutout
 };
 
 export type TileTextureMap = Record<string, Texture>;
