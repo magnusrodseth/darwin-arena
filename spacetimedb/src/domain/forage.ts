@@ -16,11 +16,11 @@ export function canForage(tile: TileData): boolean {
 
 export function getBiomeBaseRespawnTicks(tileType: TileType): number {
   switch (tileType) {
-    case 'forest':   return 50;
-    case 'plains':   return 30;
-    case 'cave':     return 40;
-    case 'mountain': return 70;
-    default:         return 50;
+    case 'forest':   return 400;
+    case 'plains':   return 300;
+    case 'cave':     return 350;
+    case 'mountain': return 600;
+    default:         return 400;
   }
 }
 

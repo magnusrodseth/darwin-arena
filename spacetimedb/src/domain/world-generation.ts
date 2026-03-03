@@ -6,10 +6,10 @@ import { chebyshevDistance } from './spatial';
 // ─── Food initialization ───
 
 const INITIAL_FOOD_CHANCE: Partial<Record<TileType, number>> = {
-  forest:   0.30,
-  plains:   0.20,
-  cave:     0.25,
-  mountain: 0.10,
+  forest:   0.03,
+  plains:   0.01,
+  cave:     0.02,
+  mountain: 0.005,
 };
 
 function rollInitialFood(tileType: TileType, roll: number): boolean {
