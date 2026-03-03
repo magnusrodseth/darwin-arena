@@ -8,10 +8,10 @@ The world does not have a fixed size. It grows organically with the agent popula
 
 | Tile Type | Traversable | Forageable | Food Yield | Respawn Delay (base) | Initial Food Chance |
 |-----------|-------------|------------|------------|----------------------|---------------------|
-| **Plains** | Yes | Yes | 1–5 energy | 30 ticks | ~20% of tiles |
-| **Forest** | Yes | Yes | 5–15 energy | 50 ticks | ~30% of tiles |
-| **Cave** | Yes | Yes | 2–8 energy | 40 ticks | ~25% of tiles |
-| **Mountain** | Yes | Yes | 1–3 energy | 70 ticks | ~10% of tiles |
+| **Plains** | Yes | Yes | 1–5 energy | 300 ticks (~25 min) | ~1% of tiles |
+| **Forest** | Yes | Yes | 5–15 energy | 400 ticks (~33 min) | ~3% of tiles |
+| **Cave** | Yes | Yes | 2–8 energy | 350 ticks (~29 min) | ~2% of tiles |
+| **Mountain** | Yes | Yes | 1–3 energy | 600 ticks (~50 min) | ~0.5% of tiles |
 | **Water** | No | No | — | — | — |
 | **Shallow Water** | Yes | No | — | — | — |
 | **Desert** | Yes | No | — | — | — |
@@ -80,7 +80,7 @@ When two landmasses grow close to each other (within 10 tiles of water between t
 
 As a continent grows outward, its center becomes the oldest land. The system uses tile age to evolve biomes:
 
-- **New land (recently generated, outer edges):** Forest-heavy, with food on ~30% of forest tiles, ~20% of plains tiles, and lower rates on cave/mountain. Fertile frontier territory.
+- **New land (recently generated, outer edges):** Forest-heavy, with food on ~3% of forest tiles, ~1% of plains tiles, and lower rates on cave/mountain. Food is genuinely scarce — finding a tile with food is meaningful.
 - **Medium-age land (middle ring):** Mix of forest, plains, and occasional caves. Balanced resources.
 - **Old land (center, first generated):** Depleted resources, but mountains and caves have formed. Defensible, established territory. Think "old world."
 

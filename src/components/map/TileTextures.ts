@@ -5,33 +5,52 @@ import pixelArtTilesetUrl from '@/assets/pixel_art_top_down_tileset/tileset/tile
 
 export { tilesetUrl, pixelArtTilesetUrl };
 
+/** Tile size in the main punyworld tileset and the Water+ sheet. */
 const TILE_PX = 16;
+
+/**
+ * Tile size in the pixel art top-down tileset (120×216 px, 5×9 grid).
+ * This sheet uses 24px tiles, not 16px.
+ */
+const PIXEL_ART_TILE_PX = 24;
 
 /**
  * Tileset coordinates [col, row] for each terrain type.
  * null = no tileset match, fall back to colored rect.
- * 'water' prefix = sourced from Water+ sheet instead of overworld tileset.
- * 'pixel' prefix = sourced from pixel art tileset.
+ * Sourced from the punyworld-overworld-tileset.png (16px tiles).
  */
 const TILE_COORDS: Record<string, [number, number] | null> = {
-  grass: [0, 0],
-  plains: [3, 0],
-  forest: [0, 2],
-  desert: [5, 0],
+  grass:    [0, 0],
+  plains:   [3, 0],
+  forest:   [0, 2],
+  desert:   [5, 0],
   mountain: null,
-  cave: null, // Will be sourced from pixel art tileset
+  cave:     null, // Sourced from pixel art tileset
 };
 
-/** Water+ sheet coordinates [col, row] for water terrain types. */
+/**
+ * Water+ sheet coordinates [col, row] for deep water only (16px tiles).
+ * Regular water and shallow_water are sourced from the pixel art tileset.
+ */
 const WATER_COORDS: Record<string, [number, number]> = {
-  water: [1, 2],
-  shallow_water: [1, 0],
-  deep_water: [0, 2], // Dark water for background
+  deep_water: [0, 2], // Dark ocean water for TilingSprite background
 };
 
-/** Pixel art tileset coordinates [col, row] for cave and other tiles. */
+/**
+ * Pixel art tileset coordinates [col, row] (24px tiles, 5 cols × 9 rows).
+ *
+ * Grid layout (verified by pixel extraction):
+ *   Rows 0–2: Grass + grass edge/transition tiles
+ *   Rows 3–5, cols 0–2: Gray pebbled stone floor (cave)
+ *   Row 5, col 3: Light blue water tile (pond/river)
+ *   Row 5, col 4: Green lily pads (decorative)
+ *   Rows 6–7: Grass variants
+ *   Row 8, col 0: Orange dirt/earth
+ */
 const PIXEL_ART_COORDS: Record<string, [number, number]> = {
-  cave: [0, 5], // Cave tile from pixel art tileset
+  cave:          [1, 4], // Solid gray pebbled stone floor
+  water:         [3, 5], // Light blue water tile
+  shallow_water: [3, 5], // Same water tile (game logic distinguishes traversability)
 };
 
 export type TileTextureMap = Record<string, Texture>;
@@ -45,7 +64,7 @@ export async function loadTileTextures(): Promise<TileTextureMap> {
 
   const textures: TileTextureMap = {};
 
-  // Load main tileset textures
+  // Load main tileset textures (16px grid)
   for (const [terrain, coords] of Object.entries(TILE_COORDS)) {
     if (!coords) continue;
     const [col, row] = coords;
@@ -55,7 +74,7 @@ export async function loadTileTextures(): Promise<TileTextureMap> {
     });
   }
 
-  // Load water textures
+  // Load Water+ sheet textures (16px grid)
   for (const [terrain, [col, row]] of Object.entries(WATER_COORDS)) {
     textures[terrain] = new Texture({
       source: waterBase.source,
@@ -63,11 +82,16 @@ export async function loadTileTextures(): Promise<TileTextureMap> {
     });
   }
 
-  // Load pixel art tileset textures (cave, etc.)
+  // Load pixel art tileset textures (24px grid — cave, water, shallow_water)
   for (const [terrain, [col, row]] of Object.entries(PIXEL_ART_COORDS)) {
     textures[terrain] = new Texture({
       source: pixelArtBase.source,
-      frame: new Rectangle(col * TILE_PX, row * TILE_PX, TILE_PX, TILE_PX),
+      frame: new Rectangle(
+        col * PIXEL_ART_TILE_PX,
+        row * PIXEL_ART_TILE_PX,
+        PIXEL_ART_TILE_PX,
+        PIXEL_ART_TILE_PX,
+      ),
     });
   }
 
