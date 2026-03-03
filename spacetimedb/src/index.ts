@@ -213,6 +213,24 @@ const worldEvent = table(
   }
 );
 
+/** API key mapping for HTTP API agents. Stores hashes only. */
+const apiKey = table(
+  {
+    name: 'api_key',
+    public: true,
+    indexes: [
+      { name: 'api_key_hash', algorithm: 'btree' as const, columns: ['keyHash'] },
+    ],
+  },
+  {
+    id: t.u64().primaryKey().autoInc(),
+    keyHash: t.string(),
+    agentId: t.u64(),
+    name: t.string(),
+    createdAt: t.timestamp(),
+  }
+);
+
 /** Gift relationships for network size leaderboard. */
 const giftLog = table(
   {
@@ -337,6 +355,7 @@ const spacetimedb = schema({
   continent,
   worldEvent,
   giftLog,
+  apiKey,
   tickSchedule,
   // Event tables (transient — auto-deleted after transaction commit)
   signal,
@@ -487,151 +506,182 @@ export const onDisconnect = spacetimedb.clientDisconnected((ctx) => {
 });
 
 // ============================================================
-// Register Agent Reducer
+// Shared Spawn Helper
+// ============================================================
+
+/** Spawns an agent and updates world/continent counters. Returns the inserted agent row. */
+function spawnAgentHelper(ctx: any, name: string, controllerId: any) {
+  const ws = ctx.db.worldState.id.find(0n);
+  if (!ws) throw new SenderError('World not initialized');
+
+  let rng = createRng(Number(ws.rngSeed));
+
+  // Collect continents for spawn balancing
+  const continents: Array<{ id: number; agentCount: number; tileCount: number }> = [];
+  for (const c of ctx.db.continent.iter()) {
+    continents.push({
+      id: Number(c.id),
+      agentCount: c.agentCount,
+      tileCount: c.tileCount,
+    });
+  }
+
+  const regionId = selectSpawnRegion(continents);
+  if (regionId < 0) throw new SenderError('No valid spawn region');
+
+  // Get tiles for the chosen continent
+  const regionTiles: TileData[] = [];
+  for (const tileRow of ctx.db.tile.iter()) {
+    if (Number(tileRow.continentId) === regionId) {
+      regionTiles.push({
+        x: tileRow.x,
+        y: tileRow.y,
+        tileType: tileRow.tileType as TileType,
+        foodAvailable: tileRow.foodAvailable,
+        carrionEnergy: tileRow.carrionEnergy,
+      });
+    }
+  }
+
+  // Get agent positions on this continent for overcrowding check
+  const agentPositions: Array<{ x: number; y: number }> = [];
+  for (const a of ctx.db.agent.iter()) {
+    if (Number(a.continentId) === regionId) {
+      agentPositions.push({ x: a.x, y: a.y });
+    }
+  }
+
+  const [spawnPos, rng1] = selectSpawnTile(regionTiles, agentPositions, rng);
+  rng = rng1;
+
+  if (!spawnPos) throw new SenderError('No valid spawn tile found');
+
+  // Randomize genes
+  const [strength, rng2] = nextInt(rng, 1, 10);
+  const [speed, rng3] = nextInt(rng2, 1, 3);
+  const [vision, rng4] = nextInt(rng3, 1, 5);
+  const [charisma, rng5] = nextInt(rng4, 1, 10);
+  rng = rng5;
+
+  const chunk = toChunk(spawnPos.x, spawnPos.y);
+
+  // Determine spawn tile type for personality biome bias
+  const spawnTile = regionTiles.find(
+    (t2) => t2.x === spawnPos.x && t2.y === spawnPos.y
+  );
+  const spawnBiome = (spawnTile?.tileType ?? 'plains') as TileType;
+
+  // Generate personality seed
+  const [personality, rng6] = generatePersonalitySeed(spawnBiome, rng);
+  rng = rng6;
+
+  // Assemble memory prompt
+  const memoryPrompt = assembleMemoryPrompt(
+    {
+      id: 0n,
+      name,
+      generation: 0,
+      temperament: personality.temperament,
+      primaryValue: personality.primaryValue,
+      secondaryValue: personality.secondaryValue,
+      drive: personality.drive,
+    },
+    undefined,
+    undefined,
+    spawnBiome
+  );
+
+  // Insert agent
+  const agentRow = ctx.db.agent.insert({
+    id: 0n,
+    name,
+    x: spawnPos.x,
+    y: spawnPos.y,
+    chunkX: chunk.chunkX,
+    chunkY: chunk.chunkY,
+    energy: 50,
+    health: 50,
+    strength,
+    speed,
+    vision,
+    charisma,
+    bornTick: ws.currentTick,
+    generation: 0,
+    parentAId: undefined,
+    parentBId: undefined,
+    controllerId,
+    pendingAction: undefined,
+    lastActionTick: 0n,
+    kills: 0,
+    giftsGivenCount: 0,
+    offspringCount: 0,
+    territoryScore: 0,
+    continentId: BigInt(regionId),
+    // Personality
+    aggression: personality.temperament.aggression,
+    trust: personality.temperament.trust,
+    curiosity: personality.temperament.curiosity,
+    generosity: personality.temperament.generosity,
+    sociability: personality.temperament.sociability,
+    primaryValue: personality.primaryValue,
+    secondaryValue: personality.secondaryValue,
+    drive: personality.drive,
+    memoryPrompt,
+    // Reputation counters — start at 0
+    betrayalCount: 0,
+    giftsReceivedUnique: 0,
+    honestSignals: 0,
+    dishonestSignals: 0,
+    // Player agents have no NPC type
+    npcType: undefined,
+    hiveId: undefined,
+  });
+
+  // Update continent agent count
+  const cont = ctx.db.continent.id.find(BigInt(regionId));
+  if (cont) {
+    ctx.db.continent.id.update({ ...cont, agentCount: cont.agentCount + 1 });
+  }
+
+  // Update world state
+  const [seedVal, _rng6] = nextInt(rng, 0, 2147483647);
+  ctx.db.worldState.id.update({
+    ...ws,
+    totalAgentsAlive: ws.totalAgentsAlive + 1,
+    totalAgentsEver: ws.totalAgentsEver + 1n,
+    rngSeed: BigInt(seedVal),
+  });
+
+  return agentRow;
+}
+
+// ============================================================
+// Register Agent Reducer (WebSocket SDK clients)
 // ============================================================
 
 export const register_agent = spacetimedb.reducer(
   { name: t.string() },
   (ctx, { name }) => {
-    const ws = ctx.db.worldState.id.find(0n);
-    if (!ws) throw new SenderError('World not initialized');
+    spawnAgentHelper(ctx, name, ctx.sender);
+  }
+);
 
-    let rng = createRng(Number(ws.rngSeed));
+// ============================================================
+// API Register Agent Reducer (HTTP API clients)
+// ============================================================
 
-    // Collect continents for spawn balancing
-    const continents: Array<{ id: number; agentCount: number; tileCount: number }> = [];
-    for (const c of ctx.db.continent.iter()) {
-      continents.push({
-        id: Number(c.id),
-        agentCount: c.agentCount,
-        tileCount: c.tileCount,
-      });
-    }
+export const api_register_agent = spacetimedb.reducer(
+  { name: t.string(), keyHash: t.string() },
+  (ctx, { name, keyHash }) => {
+    const agentRow = spawnAgentHelper(ctx, name, ctx.sender);
 
-    const regionId = selectSpawnRegion(continents);
-    if (regionId < 0) throw new SenderError('No valid spawn region');
-
-    // Get tiles for the chosen continent
-    const regionTiles: TileData[] = [];
-    for (const tileRow of ctx.db.tile.iter()) {
-      if (Number(tileRow.continentId) === regionId) {
-        regionTiles.push({
-          x: tileRow.x,
-          y: tileRow.y,
-          tileType: tileRow.tileType as TileType,
-          foodAvailable: tileRow.foodAvailable,
-          carrionEnergy: tileRow.carrionEnergy,
-        });
-      }
-    }
-
-    // Get agent positions on this continent for overcrowding check
-    const agentPositions: Array<{ x: number; y: number }> = [];
-    for (const a of ctx.db.agent.iter()) {
-      if (Number(a.continentId) === regionId) {
-        agentPositions.push({ x: a.x, y: a.y });
-      }
-    }
-
-    const [spawnPos, rng1] = selectSpawnTile(regionTiles, agentPositions, rng);
-    rng = rng1;
-
-    if (!spawnPos) throw new SenderError('No valid spawn tile found');
-
-    // Randomize genes
-    const [strength, rng2] = nextInt(rng, 1, 10);
-    const [speed, rng3] = nextInt(rng2, 1, 3);
-    const [vision, rng4] = nextInt(rng3, 1, 5);
-    const [charisma, rng5] = nextInt(rng4, 1, 10);
-    rng = rng5;
-
-    const chunk = toChunk(spawnPos.x, spawnPos.y);
-
-    // Determine spawn tile type for personality biome bias
-    const spawnTile = regionTiles.find(
-      (t2) => t2.x === spawnPos.x && t2.y === spawnPos.y
-    );
-    const spawnBiome = (spawnTile?.tileType ?? 'plains') as TileType;
-
-    // Generate personality seed
-    const [personality, rng6] = generatePersonalitySeed(spawnBiome, rng);
-    rng = rng6;
-
-    // Assemble memory prompt
-    const memoryPrompt = assembleMemoryPrompt(
-      {
-        id: 0n,
-        name,
-        generation: 0,
-        temperament: personality.temperament,
-        primaryValue: personality.primaryValue,
-        secondaryValue: personality.secondaryValue,
-        drive: personality.drive,
-      },
-      undefined,
-      undefined,
-      spawnBiome
-    );
-
-    // Insert agent
-    ctx.db.agent.insert({
+    // Store API key mapping
+    ctx.db.apiKey.insert({
       id: 0n,
+      keyHash,
+      agentId: agentRow.id,
       name,
-      x: spawnPos.x,
-      y: spawnPos.y,
-      chunkX: chunk.chunkX,
-      chunkY: chunk.chunkY,
-      energy: 50,
-      health: 50,
-      strength,
-      speed,
-      vision,
-      charisma,
-      bornTick: ws.currentTick,
-      generation: 0,
-      parentAId: undefined,
-      parentBId: undefined,
-      controllerId: ctx.sender,
-      pendingAction: undefined,
-      lastActionTick: 0n,
-      kills: 0,
-      giftsGivenCount: 0,
-      offspringCount: 0,
-      territoryScore: 0,
-      continentId: BigInt(regionId),
-      // Personality
-      aggression: personality.temperament.aggression,
-      trust: personality.temperament.trust,
-      curiosity: personality.temperament.curiosity,
-      generosity: personality.temperament.generosity,
-      sociability: personality.temperament.sociability,
-      primaryValue: personality.primaryValue,
-      secondaryValue: personality.secondaryValue,
-      drive: personality.drive,
-      memoryPrompt,
-      // Reputation counters — start at 0
-      betrayalCount: 0,
-      giftsReceivedUnique: 0,
-      honestSignals: 0,
-      dishonestSignals: 0,
-      // Player agents have no NPC type
-      npcType: undefined,
-      hiveId: undefined,
-    });
-
-    // Update continent agent count
-    const cont = ctx.db.continent.id.find(BigInt(regionId));
-    if (cont) {
-      ctx.db.continent.id.update({ ...cont, agentCount: cont.agentCount + 1 });
-    }
-
-    // Update world state
-    const [seedVal, _rng6] = nextInt(rng, 0, 2147483647);
-    ctx.db.worldState.id.update({
-      ...ws,
-      totalAgentsAlive: ws.totalAgentsAlive + 1,
-      totalAgentsEver: ws.totalAgentsEver + 1n,
-      rngSeed: BigInt(seedVal),
+      createdAt: ctx.timestamp,
     });
   }
 );

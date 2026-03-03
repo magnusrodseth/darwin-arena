@@ -7,7 +7,7 @@ import { EffectRenderer } from './EffectRenderer';
 import { OverlayRenderer } from './OverlayRenderer';
 import type { TileData } from './TileRenderer';
 import { loadTileTextures, tilesetUrl } from './TileTextures';
-import { loadAnimalTextures } from './AnimalTextures';
+import { loadAnimalTextures, loadCharacterTextures } from './AnimalTextures';
 import { loadFoodTextures } from './FoodTextures';
 
 const TILE_SIZE = 16;
@@ -95,11 +95,13 @@ export const PixiCanvas = forwardRef<PixiCanvasHandle, PixiCanvasProps>(function
           return;
         }
 
-        const [tileTextures, animalTextures, foodTextures] = await Promise.all([
-          loadTileTextures(),
-          loadAnimalTextures(),
-          loadFoodTextures(),
-        ]);
+        const [tileTextures, animalTextures, foodTextures, characterTextures] =
+          await Promise.all([
+            loadTileTextures(),
+            loadAnimalTextures(),
+            loadFoodTextures(),
+            loadCharacterTextures(),
+          ]);
         if (!mounted) {
           app.destroy(true, { children: true, texture: true });
           return;
@@ -152,7 +154,7 @@ export const PixiCanvas = forwardRef<PixiCanvasHandle, PixiCanvasProps>(function
 
         // Create renderers
         const chunkManager = new ChunkManager(tileTextures, foodTextures);
-        const agentRenderer = new AgentRenderer(animalTextures);
+        const agentRenderer = new AgentRenderer(animalTextures, characterTextures);
         const effectRenderer = new EffectRenderer();
         const overlayRenderer = new OverlayRenderer(
           app.screen.width,

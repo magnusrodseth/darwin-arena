@@ -14,7 +14,13 @@ import { Route as PlayRouteImport } from './routes/play'
 import { Route as LeaderboardRouteImport } from './routes/leaderboard'
 import { Route as DocsRouteImport } from './routes/docs'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as ApiRegisterRouteImport } from './routes/api/register'
+import { Route as ApiInstructionsRouteImport } from './routes/api/instructions'
+import { Route as ApiHealthRouteImport } from './routes/api/health'
 import { Route as AgentIdRouteImport } from './routes/agent.$id'
+import { Route as ApiAgentWorldRouteImport } from './routes/api/agent/world'
+import { Route as ApiAgentMeRouteImport } from './routes/api/agent/me'
+import { Route as ApiAgentActRouteImport } from './routes/api/agent/act'
 
 const WatchRoute = WatchRouteImport.update({
   id: '/watch',
@@ -41,9 +47,39 @@ const IndexRoute = IndexRouteImport.update({
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiRegisterRoute = ApiRegisterRouteImport.update({
+  id: '/api/register',
+  path: '/api/register',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiInstructionsRoute = ApiInstructionsRouteImport.update({
+  id: '/api/instructions',
+  path: '/api/instructions',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiHealthRoute = ApiHealthRouteImport.update({
+  id: '/api/health',
+  path: '/api/health',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AgentIdRoute = AgentIdRouteImport.update({
   id: '/agent/$id',
   path: '/agent/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAgentWorldRoute = ApiAgentWorldRouteImport.update({
+  id: '/api/agent/world',
+  path: '/api/agent/world',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAgentMeRoute = ApiAgentMeRouteImport.update({
+  id: '/api/agent/me',
+  path: '/api/agent/me',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAgentActRoute = ApiAgentActRouteImport.update({
+  id: '/api/agent/act',
+  path: '/api/agent/act',
   getParentRoute: () => rootRouteImport,
 } as any)
 
@@ -54,6 +90,12 @@ export interface FileRoutesByFullPath {
   '/play': typeof PlayRoute
   '/watch': typeof WatchRoute
   '/agent/$id': typeof AgentIdRoute
+  '/api/health': typeof ApiHealthRoute
+  '/api/instructions': typeof ApiInstructionsRoute
+  '/api/register': typeof ApiRegisterRoute
+  '/api/agent/act': typeof ApiAgentActRoute
+  '/api/agent/me': typeof ApiAgentMeRoute
+  '/api/agent/world': typeof ApiAgentWorldRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -62,6 +104,12 @@ export interface FileRoutesByTo {
   '/play': typeof PlayRoute
   '/watch': typeof WatchRoute
   '/agent/$id': typeof AgentIdRoute
+  '/api/health': typeof ApiHealthRoute
+  '/api/instructions': typeof ApiInstructionsRoute
+  '/api/register': typeof ApiRegisterRoute
+  '/api/agent/act': typeof ApiAgentActRoute
+  '/api/agent/me': typeof ApiAgentMeRoute
+  '/api/agent/world': typeof ApiAgentWorldRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -71,12 +119,42 @@ export interface FileRoutesById {
   '/play': typeof PlayRoute
   '/watch': typeof WatchRoute
   '/agent/$id': typeof AgentIdRoute
+  '/api/health': typeof ApiHealthRoute
+  '/api/instructions': typeof ApiInstructionsRoute
+  '/api/register': typeof ApiRegisterRoute
+  '/api/agent/act': typeof ApiAgentActRoute
+  '/api/agent/me': typeof ApiAgentMeRoute
+  '/api/agent/world': typeof ApiAgentWorldRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/docs' | '/leaderboard' | '/play' | '/watch' | '/agent/$id'
+  fullPaths:
+    | '/'
+    | '/docs'
+    | '/leaderboard'
+    | '/play'
+    | '/watch'
+    | '/agent/$id'
+    | '/api/health'
+    | '/api/instructions'
+    | '/api/register'
+    | '/api/agent/act'
+    | '/api/agent/me'
+    | '/api/agent/world'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/docs' | '/leaderboard' | '/play' | '/watch' | '/agent/$id'
+  to:
+    | '/'
+    | '/docs'
+    | '/leaderboard'
+    | '/play'
+    | '/watch'
+    | '/agent/$id'
+    | '/api/health'
+    | '/api/instructions'
+    | '/api/register'
+    | '/api/agent/act'
+    | '/api/agent/me'
+    | '/api/agent/world'
   id:
     | '__root__'
     | '/'
@@ -85,6 +163,12 @@ export interface FileRouteTypes {
     | '/play'
     | '/watch'
     | '/agent/$id'
+    | '/api/health'
+    | '/api/instructions'
+    | '/api/register'
+    | '/api/agent/act'
+    | '/api/agent/me'
+    | '/api/agent/world'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -94,6 +178,12 @@ export interface RootRouteChildren {
   PlayRoute: typeof PlayRoute
   WatchRoute: typeof WatchRoute
   AgentIdRoute: typeof AgentIdRoute
+  ApiHealthRoute: typeof ApiHealthRoute
+  ApiInstructionsRoute: typeof ApiInstructionsRoute
+  ApiRegisterRoute: typeof ApiRegisterRoute
+  ApiAgentActRoute: typeof ApiAgentActRoute
+  ApiAgentMeRoute: typeof ApiAgentMeRoute
+  ApiAgentWorldRoute: typeof ApiAgentWorldRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -133,11 +223,53 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/register': {
+      id: '/api/register'
+      path: '/api/register'
+      fullPath: '/api/register'
+      preLoaderRoute: typeof ApiRegisterRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/instructions': {
+      id: '/api/instructions'
+      path: '/api/instructions'
+      fullPath: '/api/instructions'
+      preLoaderRoute: typeof ApiInstructionsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/health': {
+      id: '/api/health'
+      path: '/api/health'
+      fullPath: '/api/health'
+      preLoaderRoute: typeof ApiHealthRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/agent/$id': {
       id: '/agent/$id'
       path: '/agent/$id'
       fullPath: '/agent/$id'
       preLoaderRoute: typeof AgentIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/agent/world': {
+      id: '/api/agent/world'
+      path: '/api/agent/world'
+      fullPath: '/api/agent/world'
+      preLoaderRoute: typeof ApiAgentWorldRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/agent/me': {
+      id: '/api/agent/me'
+      path: '/api/agent/me'
+      fullPath: '/api/agent/me'
+      preLoaderRoute: typeof ApiAgentMeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/agent/act': {
+      id: '/api/agent/act'
+      path: '/api/agent/act'
+      fullPath: '/api/agent/act'
+      preLoaderRoute: typeof ApiAgentActRouteImport
       parentRoute: typeof rootRouteImport
     }
   }
@@ -150,6 +282,12 @@ const rootRouteChildren: RootRouteChildren = {
   PlayRoute: PlayRoute,
   WatchRoute: WatchRoute,
   AgentIdRoute: AgentIdRoute,
+  ApiHealthRoute: ApiHealthRoute,
+  ApiInstructionsRoute: ApiInstructionsRoute,
+  ApiRegisterRoute: ApiRegisterRoute,
+  ApiAgentActRoute: ApiAgentActRoute,
+  ApiAgentMeRoute: ApiAgentMeRoute,
+  ApiAgentWorldRoute: ApiAgentWorldRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

@@ -1,5 +1,5 @@
 import { AnimatedSprite, Container, Graphics, Text, TextStyle } from 'pixi.js';
-import type { AnimalTextureMap } from './AnimalTextures';
+import type { AnimalTextureMap, CharacterTextureList } from './AnimalTextures';
 
 const TILE_SIZE = 16;
 const HEALTH_BAR_WIDTH = 14;
@@ -25,6 +25,7 @@ interface AgentSprite {
   body: AnimatedSprite | Text;
   healthBar: Graphics;
   label: Text;
+  baseScale: number;
   lastX: number;
   lastY: number;
   targetX: number;
@@ -67,9 +68,17 @@ const AGENT_EMOJI: Record<string | 'player', string> = {
  * Agents are colored circles with health bars and name labels.
  * Positions interpolate smoothly between ticks.
  */
+/**
+ * Scale for 100×100 RPG character sprites. At 1.0 the sprite fills exactly
+ * one tile — the viewport zoom controls apparent screen size, not this value.
+ * Animal sprites (16×16) use scale 1.0 for the same reason.
+ */
+const CHARACTER_SCALE = 1.0;
+
 export class AgentRenderer {
   private sprites = new Map<string, AgentSprite>();
   private animalTextures: AnimalTextureMap;
+  private characterTextures: CharacterTextureList;
   private onAgentClickCb: ((agentId: bigint) => void) | null = null;
   private selectedAgentId: bigint | null = null;
   private selectionRing: Graphics;
@@ -78,9 +87,13 @@ export class AgentRenderer {
   private ringLayer: Container;
   readonly container: Container;
 
-  constructor(animalTextures: AnimalTextureMap) {
+  constructor(
+    animalTextures: AnimalTextureMap,
+    characterTextures: CharacterTextureList = [],
+  ) {
     this.container = new Container();
     this.animalTextures = animalTextures;
+    this.characterTextures = characterTextures;
 
     // Agent sprites go into agentLayer; ring sits on top in ringLayer
     this.agentLayer = new Container();
@@ -197,8 +210,8 @@ export class AgentRenderer {
   /** Set whether to render as dots (far zoom) or full sprites (close zoom) */
   setDotMode(dotMode: boolean) {
     for (const sprite of this.sprites.values()) {
-      // Scale emoji or show smaller version
-      sprite.body.scale.set(dotMode ? 0.6 : 1);
+      const s = sprite.baseScale;
+      sprite.body.scale.set(dotMode ? s * 0.6 : s);
       sprite.healthBar.visible = !dotMode;
     }
   }
@@ -213,17 +226,30 @@ export class AgentRenderer {
     });
     const isNpc = !!agent.npcType;
 
-    // Body — use animated sprite if textures exist for this animal, else emoji fallback
+    // Body — use animated sprite if textures exist for this animal,
+    // else random RPG character, else emoji fallback
     const namePrefix = agent.name.split('-')[0];
-    const frames = this.animalTextures[namePrefix];
+    const animalFrames = this.animalTextures[namePrefix];
 
     let body: AnimatedSprite | Text;
-    if (frames) {
-      const sprite = new AnimatedSprite(frames);
+    let baseScale = 1;
+    if (animalFrames) {
+      const sprite = new AnimatedSprite(animalFrames);
       sprite.animationSpeed = 0.05;
       sprite.anchor.set(0.5, 0.5);
       sprite.play();
       body = sprite;
+    } else if (this.characterTextures.length > 0) {
+      // Pick a deterministic character based on agent ID
+      const idx = Number(agent.id % BigInt(this.characterTextures.length));
+      const charFrames = this.characterTextures[idx].frames;
+      const sprite = new AnimatedSprite(charFrames);
+      sprite.animationSpeed = 0.08;
+      sprite.anchor.set(0.5, 0.5);
+      sprite.scale.set(CHARACTER_SCALE);
+      sprite.play();
+      body = sprite;
+      baseScale = CHARACTER_SCALE;
     } else {
       const emoji = isNpc ? (AGENT_EMOJI[agent.npcType!] ?? '❓') : AGENT_EMOJI.player;
       body = new Text({ text: emoji, style: EMOJI_STYLE });
@@ -253,6 +279,7 @@ export class AgentRenderer {
       body,
       healthBar,
       label,
+      baseScale,
       lastX: agent.x,
       lastY: agent.y,
       targetX: agent.x,

@@ -17,8 +17,15 @@ import skunkUrl from '@/assets/animal-sprites/Basic Asset Pack/Basic Animal Anim
 import chickUrl from '@/assets/animal-sprites/Basic Asset Pack/Basic Animal Animations/Tiny Chick/TinyChick.png';
 import porcupineUrl from '@/assets/animal-sprites/Basic Asset Pack/Basic Animal Animations/Spikey Porcupine/SpikeyPorcupine.png';
 
+// RPG character sprite strips (100x100 frames)
+import soldierWalkUrl from '@/assets/characters/SoldierWalk.png';
+import orcWalkUrl from '@/assets/characters/OrcWalk.png';
+
 const FRAME_SIZE = 16;
 const FRAME_COUNT = 4;
+
+const CHARACTER_FRAME_SIZE = 100;
+const CHARACTER_WALK_FRAMES = 8;
 
 /** Map of animal name prefix → 4-frame Texture array for AnimatedSprite */
 export type AnimalTextureMap = Record<string, Texture[]>;
@@ -69,4 +76,45 @@ export async function loadAnimalTextures(): Promise<AnimalTextureMap> {
   }
 
   return map;
+}
+
+/** RPG character textures — array of [name, frames] for random assignment */
+export type CharacterTextureList = { name: string; frames: Texture[] }[];
+
+const CHARACTER_STRIPS: Record<string, string> = {
+  Soldier: soldierWalkUrl,
+  Orc: orcWalkUrl,
+};
+
+/** Load RPG character walk strips (100×100 frames, 8 per strip). */
+export async function loadCharacterTextures(): Promise<CharacterTextureList> {
+  const entries = Object.entries(CHARACTER_STRIPS);
+  const bases = await Promise.all(
+    entries.map(([, url]) =>
+      Assets.load({ src: url, data: { scaleMode: 'nearest' } }),
+    ),
+  );
+
+  const list: CharacterTextureList = [];
+  for (let i = 0; i < entries.length; i++) {
+    const [name] = entries[i];
+    const base = bases[i];
+    const frames: Texture[] = [];
+    for (let f = 0; f < CHARACTER_WALK_FRAMES; f++) {
+      frames.push(
+        new Texture({
+          source: base.source,
+          frame: new Rectangle(
+            f * CHARACTER_FRAME_SIZE,
+            0,
+            CHARACTER_FRAME_SIZE,
+            CHARACTER_FRAME_SIZE,
+          ),
+        }),
+      );
+    }
+    list.push({ name, frames });
+  }
+
+  return list;
 }
