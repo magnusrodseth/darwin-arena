@@ -29,11 +29,17 @@ const TILE_COORDS: Record<string, [number, number] | null> = {
 };
 
 /**
- * Water+ sheet coordinates [col, row] for deep water only (16px tiles).
- * Regular water and shallow_water are sourced from the pixel art tileset.
+ * Water+ sheet coordinates [col, row] (16px tiles, 12 cols × 14 rows).
+ *
+ * Notable tiles (verified by pixel extraction):
+ *   [0,2]: Very dark navy — TilingSprite background (deep_water)
+ *   [9,1]: Dark navy with circular current rings — impassable ocean (water)
+ *   [0,1]: Light cyan/mint — shallow passable water
  */
 const WATER_COORDS: Record<string, [number, number]> = {
-  deep_water: [0, 2], // Dark ocean water for TilingSprite background
+  deep_water:    [0, 2], // Very dark navy — TilingSprite ocean background
+  water:         [9, 1], // Dark navy with circular currents — impassable ocean border
+  shallow_water: [0, 1], // Light cyan/mint — passable shallows
 };
 
 /**
@@ -48,9 +54,7 @@ const WATER_COORDS: Record<string, [number, number]> = {
  *   Row 8, col 0: Orange dirt/earth
  */
 const PIXEL_ART_COORDS: Record<string, [number, number]> = {
-  cave:          [1, 4], // Solid gray pebbled stone floor
-  water:         [3, 5], // Light blue water tile
-  shallow_water: [3, 5], // Same water tile (game logic distinguishes traversability)
+  cave: [1, 4], // Solid gray pebbled stone floor
 };
 
 export type TileTextureMap = Record<string, Texture>;
@@ -82,7 +86,7 @@ export async function loadTileTextures(): Promise<TileTextureMap> {
     });
   }
 
-  // Load pixel art tileset textures (24px grid — cave, water, shallow_water)
+  // Load pixel art tileset textures (24px grid — cave)
   for (const [terrain, [col, row]] of Object.entries(PIXEL_ART_COORDS)) {
     textures[terrain] = new Texture({
       source: pixelArtBase.source,
