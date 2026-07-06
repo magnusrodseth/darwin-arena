@@ -111,17 +111,20 @@ function pseudoRandomDirection(tick: bigint, agentId: bigint): Direction {
 
 // ── Decision Trees ──
 
+/** Below this energy, eating beats resting: rest is a net energy sink. */
+const HUNGER_THRESHOLD = 35;
+
 function grazerDecision(agent: AgentRow, perc: Perception, state: TickState): AgentAction | null {
   // Forage if on food tile — always takes priority, even when health is low
   // (eating is the only way to survive starvation; resting without food is a death spiral)
   if (perc.onFood || perc.onCarrion) return { action: 'forage' };
 
-  // Rest if low health (only when not on food)
-  if (agent.health < 30) return { action: 'rest' };
-
-  // Flee threats (strength >= self+3)
+  // Flee threats (strength >= self+3) — dying to a predator beats any plan
   const threat = perc.nearbyAgents.find(a => a.strength >= agent.strength + 3);
   if (threat) return { action: 'move', direction: directionAway(agent, threat) };
+
+  // Rest if low health — but never while hungry (resting costs energy)
+  if (agent.health < 30 && agent.energy >= HUNGER_THRESHOLD) return { action: 'rest' };
 
   // Seek nearest visible food
   const food = nearest(agent, perc.visibleFood);
@@ -150,8 +153,14 @@ function predatorDecision(agent: AgentRow, perc: Perception, state: TickState): 
   // Forage carrion if available — takes priority over resting to prevent death spiral
   if (perc.onCarrion) return { action: 'forage' };
 
-  // Rest if low health (only when no immediate food available)
-  if (agent.health < 25) return { action: 'rest' };
+  // A starving predator swallows its pride and eats plants: without this
+  // fallback, predators with no prey in sight patrol until they die, and
+  // predator starvation dominated the death statistics.
+  const starving = agent.energy < HUNGER_THRESHOLD;
+  if (starving && perc.onFood) return { action: 'forage' };
+
+  // Rest if low health — but never while hungry (resting costs energy)
+  if (agent.health < 25 && !starving) return { action: 'rest' };
 
   // Attack weakest adjacent agent with strength < self-2 (prefer grazers)
   const preyAdj = perc.adjacentAgents.filter(a => a.strength < agent.strength - 2);
@@ -166,8 +175,13 @@ function predatorDecision(agent: AgentRow, perc: Perception, state: TickState): 
   const huntTarget = weakest(prey);
   if (huntTarget) return { action: 'move', direction: directionToward(agent, huntTarget) };
 
-  // Forage carrion
-  if (perc.onCarrion) return { action: 'forage' };
+  // No prey in sight and hungry: graze like everyone else
+  if (starving) {
+    const fallbackFood = nearest(agent, perc.visibleFood.concat(perc.visibleCarrion));
+    if (fallbackFood) {
+      return { action: 'move', direction: directionToward(agent, fallbackFood) };
+    }
+  }
 
   // Patrol — continue a consistent direction, change every 4-6 ticks
   const patrolCycle = Number(agent.id % 3n) + 4; // 4, 5, or 6
@@ -267,14 +281,12 @@ function hiveDecision(
     return { action: 'move', direction: directionToward(agent, leader) };
   }
 
-  // Leader seeks food
-  if (isLeader) {
-    if (perc.onFood || perc.onCarrion) return { action: 'forage' };
+  // Everyone eats what they stand on; hungry followers also seek food
+  // instead of resting themselves to death two tiles from a meal.
+  if (perc.onFood || perc.onCarrion) return { action: 'forage' };
+  if (isLeader || agent.energy < HUNGER_THRESHOLD) {
     const food = nearest(agent, perc.visibleFood);
     if (food) return { action: 'move', direction: directionToward(agent, food) };
-  } else {
-    // Followers forage if on food
-    if (perc.onFood || perc.onCarrion) return { action: 'forage' };
   }
 
   // Breed if pack < 5 members
