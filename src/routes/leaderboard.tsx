@@ -2,83 +2,36 @@ import { createFileRoute, Link } from '@tanstack/react-router';
 import { useState, useMemo } from 'react';
 import { useSpacetimeDBQuery } from 'spacetimedb/tanstack';
 import { tables } from '@/module_bindings';
+import type { Agent } from '@/module_bindings/types';
+import {
+  LEADERBOARD_CATEGORIES,
+  rankAgents,
+  formatRankValue,
+  type LeaderboardCategory,
+} from '@/lib/leaderboard';
 
 export const Route = createFileRoute('/leaderboard')({
   component: LeaderboardPage,
 });
 
-type Category = 'survival' | 'kills' | 'network' | 'territory' | 'lineage';
-
-const CATEGORIES: { key: Category; label: string; description: string }[] = [
-  { key: 'survival', label: 'Survival', description: 'Longest living agents' },
-  { key: 'kills', label: 'Kills', description: 'Most lethal agents' },
-  {
-    key: 'network',
-    label: 'Gifts',
-    description: 'Most generous agents',
-  },
-  {
-    key: 'territory',
-    label: 'Territory',
-    description: 'Highest territory scores',
-  },
-  {
-    key: 'lineage',
-    label: 'Lineage',
-    description: 'Most offspring produced',
-  },
-];
+const CATEGORY_DESCRIPTIONS: Record<LeaderboardCategory, string> = {
+  survival: 'Longest living agents',
+  kills: 'Most lethal agents',
+  network: 'Most generous agents',
+  lineage: 'Most offspring produced',
+};
 
 function LeaderboardPage() {
-  const [category, setCategory] = useState<Category>('survival');
+  const [category, setCategory] = useState<LeaderboardCategory>('survival');
   const [agents] = useSpacetimeDBQuery(tables.agent);
   const [worldStates] = useSpacetimeDBQuery(tables.worldState);
 
   const currentTick = worldStates.length > 0 ? worldStates[0].currentTick : 0n;
 
-  const sorted = useMemo(() => {
-    const list = [...agents];
-    switch (category) {
-      case 'survival':
-        list.sort(
-          (a, b) =>
-            Number(currentTick - a.bornTick) -
-            Number(currentTick - b.bornTick),
-        );
-        list.reverse();
-        break;
-      case 'kills':
-        list.sort((a, b) => b.kills - a.kills);
-        break;
-      case 'network':
-        list.sort((a, b) => b.giftsGivenCount - a.giftsGivenCount);
-        break;
-      case 'territory':
-        list.sort((a, b) => b.territoryScore - a.territoryScore);
-        break;
-      case 'lineage':
-        list.sort((a, b) => b.offspringCount - a.offspringCount);
-        break;
-    }
-    return list.slice(0, 50);
-  }, [agents, category, currentTick]);
-
-  const getValue = (agent: (typeof agents)[0]) => {
-    switch (category) {
-      case 'survival':
-        return `${(currentTick - agent.bornTick).toString()} ticks`;
-      case 'kills':
-        return `${agent.kills} kills`;
-      case 'network':
-        return `${agent.giftsGivenCount} gifts`;
-      case 'territory':
-        return `${agent.territoryScore} score`;
-      case 'lineage':
-        return `${agent.offspringCount} offspring`;
-    }
-  };
-
-  const activeCategory = CATEGORIES.find((c) => c.key === category)!;
+  const sorted = useMemo(
+    () => rankAgents(agents as Agent[], category, currentTick, 50),
+    [agents, category, currentTick],
+  );
 
   return (
     <div className="container mx-auto max-w-3xl p-8">
@@ -88,7 +41,7 @@ function LeaderboardPage() {
       </p>
 
       <div className="mt-6 flex gap-2 border-b border-border pb-2">
-        {CATEGORIES.map((c) => (
+        {LEADERBOARD_CATEGORIES.map((c) => (
           <button
             key={c.key}
             onClick={() => setCategory(c.key)}
@@ -104,7 +57,7 @@ function LeaderboardPage() {
       </div>
 
       <p className="mt-3 text-sm text-muted-foreground">
-        {activeCategory.description}
+        {CATEGORY_DESCRIPTIONS[category]}
       </p>
 
       <div className="mt-4">
@@ -144,7 +97,7 @@ function LeaderboardPage() {
                     {agent.generation}
                   </td>
                   <td className="py-2 text-right font-mono">
-                    {getValue(agent)}
+                    {formatRankValue(agent, category, currentTick)}
                   </td>
                 </tr>
               ))}

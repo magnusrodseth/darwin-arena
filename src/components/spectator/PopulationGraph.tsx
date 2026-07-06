@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 
 interface PopulationGraphProps {
   currentPopulation: number;
+  currentTick: bigint;
   season: string;
 }
 
@@ -16,23 +17,29 @@ const SEASON_COLORS: Record<string, string> = {
   winter: '#add8e6',
 };
 
-export function PopulationGraph({ currentPopulation, season }: PopulationGraphProps) {
+export function PopulationGraph({ currentPopulation, currentTick, season }: PopulationGraphProps) {
   const [dataPoints, setDataPoints] = useState<number[]>([]);
   const [seasonMarkers, setSeasonMarkers] = useState<{ idx: number; season: string }[]>([]);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const lastSeasonRef = useRef(season);
+  const lastTickRef = useRef<bigint>(-1n);
 
-  // Record population on each render (triggered by subscription updates)
+  // Sample exactly once per world tick so the x-axis has real time meaning
   useEffect(() => {
-    setDataPoints((prev) => [...prev, currentPopulation].slice(-MAX_DATA_POINTS));
+    if (currentTick === lastTickRef.current) return;
+    lastTickRef.current = currentTick;
 
-    if (season !== lastSeasonRef.current) {
-      lastSeasonRef.current = season;
-      setSeasonMarkers((prev) =>
-        [...prev, { idx: dataPoints.length, season }].slice(-20),
-      );
-    }
-  }, [currentPopulation, season]);
+    setDataPoints((prev) => {
+      const next = [...prev, currentPopulation].slice(-MAX_DATA_POINTS);
+      if (season !== lastSeasonRef.current) {
+        lastSeasonRef.current = season;
+        setSeasonMarkers((markers) =>
+          [...markers, { idx: next.length - 1, season }].slice(-20),
+        );
+      }
+      return next;
+    });
+  }, [currentTick, currentPopulation, season]);
 
   // Draw the graph
   useEffect(() => {

@@ -1,9 +1,12 @@
 import { Assets, Texture, Rectangle } from 'pixi.js';
 import tilesetUrl from '@/assets/punyworld-overworld-tileset.png';
 import waterSheetUrl from '@/assets/Water+.png';
-import mountainUrl from '@/assets/Generated Image March 03, 2026 - 2_11PM.png';
+import rockTilesetUrl from '@/assets/pixel_art_top_down_tileset/tileset/tileset.png';
 
 export { tilesetUrl };
+
+/** All sheet URLs this module loads — used for cleanup on unmount. */
+export const tileTextureUrls = [tilesetUrl, waterSheetUrl, rockTilesetUrl];
 
 /** Tile size in the main punyworld tileset and the Water+ sheet. */
 const TILE_PX = 16;
@@ -18,7 +21,7 @@ const TILE_COORDS: Record<string, [number, number] | null> = {
   plains:   [3, 0],
   forest:   [0, 2],
   desert:   [5, 0],
-  mountain: null, // standalone sprite
+  mountain: null, // from the rock tileset below
 };
 
 /**
@@ -35,13 +38,16 @@ const WATER_COORDS: Record<string, [number, number]> = {
   shallow_water: [0, 1], // Light cyan/mint — passable shallows
 };
 
+/** Interior cobblestone tile from the top-down rock tileset (16px grid). */
+const MOUNTAIN_COORD: [number, number] = [2, 5];
+
 export type TileTextureMap = Record<string, Texture>;
 
 export async function loadTileTextures(): Promise<TileTextureMap> {
-  const [base, waterBase, mountainBase] = await Promise.all([
+  const [base, waterBase, rockBase] = await Promise.all([
     Assets.load({ src: tilesetUrl, data: { scaleMode: 'nearest' } }),
     Assets.load({ src: waterSheetUrl, data: { scaleMode: 'nearest' } }),
-    Assets.load({ src: mountainUrl, data: { scaleMode: 'nearest' } }),
+    Assets.load({ src: rockTilesetUrl, data: { scaleMode: 'nearest' } }),
   ]);
 
   const textures: TileTextureMap = {};
@@ -64,8 +70,13 @@ export async function loadTileTextures(): Promise<TileTextureMap> {
     });
   }
 
-  // Standalone mountain sprite (full image, scaled to tile size in TileRenderer)
-  textures['mountain'] = new Texture({ source: mountainBase.source });
+  // Mountain: real 16px cobblestone tile (replaces the old 905KB AI image
+  // that was squashed onto every mountain tile)
+  const [mcol, mrow] = MOUNTAIN_COORD;
+  textures['mountain'] = new Texture({
+    source: rockBase.source,
+    frame: new Rectangle(mcol * TILE_PX, mrow * TILE_PX, TILE_PX, TILE_PX),
+  });
 
   return textures;
 }

@@ -4,7 +4,6 @@ const TERRAIN_META: Record<string, { icon: string; label: string }> = {
   plains: { icon: '🌾', label: 'Plains' },
   forest: { icon: '🌲', label: 'Forest' },
   mountain: { icon: '⛰️', label: 'Mountain' },
-  cave: { icon: '🕳️', label: 'Cave' },
   desert: { icon: '🏜️', label: 'Desert' },
   shallow_water: { icon: '🌊', label: 'Shallow Water' },
 };

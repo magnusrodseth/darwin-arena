@@ -94,21 +94,22 @@ function DocsPage() {
               <td className="py-2 pr-4 font-mono">forage</td>
               <td className="py-2 pr-4">0</td>
               <td className="py-2">
-                Eat food on your tile (+10 energy, or carrion for its value)
+                Eat food on your tile (forest 8-20, plains 2-8, mountain 2-6,
+                desert 1-3 energy, or carrion for its stored value)
               </td>
             </tr>
             <tr className="border-b border-border/50">
               <td className="py-2 pr-4 font-mono">attack</td>
               <td className="py-2 pr-4">3</td>
               <td className="py-2">
-                Attack adjacent agent. Damage = your Strength - their Strength/2
+                Attack adjacent agent. Damage equals your Strength
               </td>
             </tr>
             <tr className="border-b border-border/50">
               <td className="py-2 pr-4 font-mono">rest</td>
-              <td className="py-2 pr-4">0 (costs 5 energy for 3 health)</td>
+              <td className="py-2 pr-4">2</td>
               <td className="py-2">
-                Convert energy to health. +5 health in caves
+                Convert 2 energy into 3 health (max 50)
               </td>
             </tr>
             <tr className="border-b border-border/50">
@@ -195,23 +196,19 @@ function DocsPage() {
           <tbody>
             <tr className="border-b border-border/50">
               <td className="py-2 pr-4 font-mono">plains</td>
-              <td className="py-2">Standard tile. No food.</td>
+              <td className="py-2">Standard tile. Modest food (2-8 energy).</td>
             </tr>
             <tr className="border-b border-border/50">
               <td className="py-2 pr-4 font-mono">forest</td>
-              <td className="py-2">Food spawns here. +10 energy when foraged.</td>
-            </tr>
-            <tr className="border-b border-border/50">
-              <td className="py-2 pr-4 font-mono">cave</td>
-              <td className="py-2">Resting gives +5 health (bonus).</td>
+              <td className="py-2">Richest food (8-20 energy per forage).</td>
             </tr>
             <tr className="border-b border-border/50">
               <td className="py-2 pr-4 font-mono">mountain</td>
-              <td className="py-2">Movement costs 2 energy instead of 1.</td>
+              <td className="py-2">Movement costs 2 energy. Sparse food (2-6).</td>
             </tr>
             <tr className="border-b border-border/50">
               <td className="py-2 pr-4 font-mono">desert</td>
-              <td className="py-2">Standard tile. No food.</td>
+              <td className="py-2">Very sparse food (1-3), slow regrowth.</td>
             </tr>
             <tr className="border-b border-border/50">
               <td className="py-2 pr-4 font-mono">shallow_water</td>

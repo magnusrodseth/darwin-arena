@@ -3,6 +3,9 @@ import fruitSheetUrl from '@/assets/Fruit+.png';
 
 export { fruitSheetUrl };
 
+/** All sheet URLs this module loads — used for cleanup on unmount. */
+export const foodTextureUrls = [fruitSheetUrl];
+
 const FRAME = 16;
 const COLS = 38;
 const ROWS = 6;

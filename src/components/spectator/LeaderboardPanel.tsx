@@ -1,23 +1,20 @@
 import { useState, useMemo } from 'react';
 import { useSpacetimeDBQuery } from 'spacetimedb/tanstack';
 import { tables } from '@/module_bindings';
-
-type Category = 'survival' | 'kills' | 'network' | 'territory' | 'lineage';
-
-const CATEGORIES: { key: Category; label: string }[] = [
-  { key: 'survival', label: 'Survival' },
-  { key: 'kills', label: 'Kills' },
-  { key: 'network', label: 'Gifts' },
-  { key: 'territory', label: 'Territory' },
-  { key: 'lineage', label: 'Lineage' },
-];
+import type { Agent } from '@/module_bindings/types';
+import {
+  LEADERBOARD_CATEGORIES,
+  rankAgents,
+  formatRankValue,
+  type LeaderboardCategory,
+} from '@/lib/leaderboard';
 
 interface LeaderboardPanelProps {
   onSelectAgent?: (agentId: bigint) => void;
 }
 
 export function LeaderboardPanel({ onSelectAgent }: LeaderboardPanelProps) {
-  const [category, setCategory] = useState<Category>('survival');
+  const [category, setCategory] = useState<LeaderboardCategory>('survival');
   const [agents] = useSpacetimeDBQuery(tables.agent);
   const [worldStates] = useSpacetimeDBQuery(tables.worldState);
 
@@ -34,44 +31,10 @@ export function LeaderboardPanel({ onSelectAgent }: LeaderboardPanelProps) {
     return counts;
   }, [agents]);
 
-  const sorted = useMemo(() => {
-    // Filter out NPCs from player rankings
-    const list = agents.filter(a => !a.npcType);
-    switch (category) {
-      case 'survival':
-        list.sort((a, b) => Number(currentTick - a.bornTick) - Number(currentTick - b.bornTick));
-        list.reverse();
-        break;
-      case 'kills':
-        list.sort((a, b) => b.kills - a.kills);
-        break;
-      case 'network':
-        list.sort((a, b) => b.giftsGivenCount - a.giftsGivenCount);
-        break;
-      case 'territory':
-        list.sort((a, b) => b.territoryScore - a.territoryScore);
-        break;
-      case 'lineage':
-        list.sort((a, b) => b.offspringCount - a.offspringCount);
-        break;
-    }
-    return list.slice(0, 10);
-  }, [agents, category, currentTick]);
-
-  const getValue = (agent: (typeof agents)[0]) => {
-    switch (category) {
-      case 'survival':
-        return `${(currentTick - agent.bornTick).toString()} ticks`;
-      case 'kills':
-        return `${agent.kills} kills`;
-      case 'network':
-        return `${agent.giftsGivenCount} gifts`;
-      case 'territory':
-        return `${agent.territoryScore} score`;
-      case 'lineage':
-        return `${agent.offspringCount} offspring`;
-    }
-  };
+  const sorted = useMemo(
+    () => rankAgents(agents as Agent[], category, currentTick),
+    [agents, category, currentTick],
+  );
 
   return (
     <div className="flex h-full flex-col">
@@ -79,7 +42,7 @@ export function LeaderboardPanel({ onSelectAgent }: LeaderboardPanelProps) {
         Leaderboard
       </h3>
       <div className="flex gap-1 border-b border-border px-2 py-1">
-        {CATEGORIES.map((c) => (
+        {LEADERBOARD_CATEGORIES.map((c) => (
           <button
             key={c.key}
             onClick={() => setCategory(c.key)}
@@ -111,7 +74,7 @@ export function LeaderboardPanel({ onSelectAgent }: LeaderboardPanelProps) {
                   {agent.name}
                 </span>
                 <span className="font-mono text-muted-foreground">
-                  {getValue(agent)}
+                  {formatRankValue(agent, category, currentTick)}
                 </span>
               </li>
             ))}

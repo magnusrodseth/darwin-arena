@@ -1,5 +1,5 @@
 import { AnimatedSprite, Container, Graphics, Text, TextStyle } from 'pixi.js';
-import type { AnimalTextureMap, CharacterTextureList } from './AnimalTextures';
+import type { AnimalTextureMap } from './AnimalTextures';
 
 const TILE_SIZE = 16;
 const HEALTH_BAR_WIDTH = 14;
@@ -26,6 +26,7 @@ interface AgentSprite {
   healthBar: Graphics;
   label: Text;
   baseScale: number;
+  lastHealth: number;
   lastX: number;
   lastY: number;
   targetX: number;
@@ -65,20 +66,12 @@ const AGENT_EMOJI: Record<string | 'player', string> = {
 
 /**
  * Manages rendering of agent sprites on the map.
- * Agents are colored circles with health bars and name labels.
- * Positions interpolate smoothly between ticks.
+ * All agents use 16px animal sprites; player-controlled agents get a gold
+ * aura so they stand out from the fauna. Positions interpolate between ticks.
  */
-/**
- * Scale for 100×100 RPG character sprites. At 1.0 the sprite fills exactly
- * one tile — the viewport zoom controls apparent screen size, not this value.
- * Animal sprites (16×16) use scale 1.0 for the same reason.
- */
-const CHARACTER_SCALE = 1.0;
-
 export class AgentRenderer {
   private sprites = new Map<string, AgentSprite>();
   private animalTextures: AnimalTextureMap;
-  private characterTextures: CharacterTextureList;
   private onAgentClickCb: ((agentId: bigint) => void) | null = null;
   private selectedAgentId: bigint | null = null;
   private selectionRing: Graphics;
@@ -87,13 +80,9 @@ export class AgentRenderer {
   private ringLayer: Container;
   readonly container: Container;
 
-  constructor(
-    animalTextures: AnimalTextureMap,
-    characterTextures: CharacterTextureList = [],
-  ) {
+  constructor(animalTextures: AnimalTextureMap) {
     this.container = new Container();
     this.animalTextures = animalTextures;
-    this.characterTextures = characterTextures;
 
     // Agent sprites go into agentLayer; ring sits on top in ringLayer
     this.agentLayer = new Container();
@@ -151,7 +140,10 @@ export class AgentRenderer {
           existing.targetY = agent.y;
           existing.interpT = 0;
         }
-        this.updateHealthBar(existing, agent.health);
+        if (existing.lastHealth !== agent.health) {
+          existing.lastHealth = agent.health;
+          this.updateHealthBar(existing, agent.health);
+        }
       } else {
         // Create new agent sprite
         const sprite = this.createAgentSprite(agent);
@@ -226,30 +218,34 @@ export class AgentRenderer {
     });
     const isNpc = !!agent.npcType;
 
-    // Body — use animated sprite if textures exist for this animal,
-    // else random RPG character, else emoji fallback
+    // Player agents get a gold aura behind the sprite so they read as
+    // protagonists among the fauna.
+    if (!isNpc) {
+      const aura = new Graphics();
+      aura.circle(0, 0, 9);
+      aura.fill({ color: 0xffcc44, alpha: 0.35 });
+      cont.addChild(aura);
+    }
+
+    // Body — animal strip matched by name prefix; unmatched agents (players,
+    // offspring with inherited names) get a deterministic animal by ID.
     const namePrefix = agent.name.split('-')[0];
-    const animalFrames = this.animalTextures[namePrefix];
+    let animalFrames = this.animalTextures[namePrefix];
+    if (!animalFrames) {
+      const keys = Object.keys(this.animalTextures);
+      if (keys.length > 0) {
+        animalFrames = this.animalTextures[keys[Number(agent.id % BigInt(keys.length))]];
+      }
+    }
 
     let body: AnimatedSprite | Text;
-    let baseScale = 1;
+    const baseScale = 1;
     if (animalFrames) {
       const sprite = new AnimatedSprite(animalFrames);
       sprite.animationSpeed = 0.05;
       sprite.anchor.set(0.5, 0.5);
       sprite.play();
       body = sprite;
-    } else if (this.characterTextures.length > 0) {
-      // Pick a deterministic character based on agent ID
-      const idx = Number(agent.id % BigInt(this.characterTextures.length));
-      const charFrames = this.characterTextures[idx].frames;
-      const sprite = new AnimatedSprite(charFrames);
-      sprite.animationSpeed = 0.08;
-      sprite.anchor.set(0.5, 0.5);
-      sprite.scale.set(CHARACTER_SCALE);
-      sprite.play();
-      body = sprite;
-      baseScale = CHARACTER_SCALE;
     } else {
       const emoji = isNpc ? (AGENT_EMOJI[agent.npcType!] ?? '❓') : AGENT_EMOJI.player;
       body = new Text({ text: emoji, style: EMOJI_STYLE });
@@ -280,6 +276,7 @@ export class AgentRenderer {
       healthBar,
       label,
       baseScale,
+      lastHealth: agent.health,
       lastX: agent.x,
       lastY: agent.y,
       targetX: agent.x,

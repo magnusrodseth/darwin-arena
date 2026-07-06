@@ -1,4 +1,4 @@
-import { useEffect, useRef, useCallback, forwardRef, useImperativeHandle } from 'react';
+import { useEffect, useRef, useState, useCallback, forwardRef, useImperativeHandle } from 'react';
 import { Application, Assets, TilingSprite } from 'pixi.js';
 import { Viewport } from 'pixi-viewport';
 import { ChunkManager } from './ChunkManager';
@@ -6,15 +6,27 @@ import { AgentRenderer, type AgentData } from './AgentRenderer';
 import { EffectRenderer } from './EffectRenderer';
 import { OverlayRenderer } from './OverlayRenderer';
 import type { TileData } from './TileRenderer';
-import { loadTileTextures, tilesetUrl } from './TileTextures';
-import { loadAnimalTextures, loadCharacterTextures } from './AnimalTextures';
-import { loadFoodTextures } from './FoodTextures';
+import { loadTileTextures, tileTextureUrls } from './TileTextures';
+import { loadAnimalTextures, animalTextureUrls } from './AnimalTextures';
+import { loadFoodTextures, foodTextureUrls } from './FoodTextures';
 
 const TILE_SIZE = 16;
+
+export interface ViewportBounds {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
 
 export interface PixiCanvasHandle {
   panTo(worldX: number, worldY: number): void;
   getAgentWorldPos(id: bigint): { x: number; y: number } | null;
+  // Transient visual effects, driven by event-table callbacks
+  addDamageNumber(x: number, y: number, damage: number): void;
+  addSignalBubble(x: number, y: number, message: string): void;
+  addDeathFlash(x: number, y: number): void;
+  addBirthSparkle(x: number, y: number, name: string): void;
 }
 
 interface PixiCanvasProps {
@@ -24,6 +36,7 @@ interface PixiCanvasProps {
   season: string;
   onTileHover?: (tile: TileData | null) => void;
   onAgentClick?: (agentId: bigint) => void;
+  onViewportChange?: (bounds: ViewportBounds) => void;
   selectedAgentId?: bigint | null;
 }
 
@@ -36,7 +49,7 @@ interface PixiCanvasProps {
  * - Day/night and season overlays
  */
 export const PixiCanvas = forwardRef<PixiCanvasHandle, PixiCanvasProps>(function PixiCanvas(
-  { tiles, agents, dayNight, season, onTileHover, onAgentClick, selectedAgentId },
+  { tiles, agents, dayNight, season, onTileHover, onAgentClick, onViewportChange, selectedAgentId },
   ref,
 ) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -47,16 +60,22 @@ export const PixiCanvas = forwardRef<PixiCanvasHandle, PixiCanvasProps>(function
   const effectRendererRef = useRef<EffectRenderer | null>(null);
   const overlayRendererRef = useRef<OverlayRenderer | null>(null);
   const readyRef = useRef(false);
+  // State mirror of readyRef: re-runs the data effects once init completes,
+  // so props that arrived during async init (initial tiles, current
+  // day/night) are applied instead of silently skipped.
+  const [pixiReady, setPixiReady] = useState(false);
   const onTileHoverRef = useRef(onTileHover);
   const tileMapRef = useRef<Map<string, TileData>>(new Map());
 
   const onAgentClickRef = useRef(onAgentClick);
+  const onViewportChangeRef = useRef(onViewportChange);
 
   // Keep callback refs in sync
   onTileHoverRef.current = onTileHover;
   onAgentClickRef.current = onAgentClick;
+  onViewportChangeRef.current = onViewportChange;
 
-  // Imperative handle for parent to pan camera and query agent positions
+  // Imperative handle: camera control, agent lookup, and visual effects.
   useImperativeHandle(ref, () => ({
     panTo(worldX: number, worldY: number) {
       const vp = viewportRef.current;
@@ -70,6 +89,18 @@ export const PixiCanvas = forwardRef<PixiCanvasHandle, PixiCanvasProps>(function
     },
     getAgentWorldPos(id: bigint) {
       return agentRendererRef.current?.getAgentWorldPos(id) ?? null;
+    },
+    addDamageNumber(x: number, y: number, damage: number) {
+      effectRendererRef.current?.addDamageNumber(x, y, damage);
+    },
+    addSignalBubble(x: number, y: number, message: string) {
+      effectRendererRef.current?.addSignalBubble(x, y, message);
+    },
+    addDeathFlash(x: number, y: number) {
+      effectRendererRef.current?.addDeathFlash(x, y);
+    },
+    addBirthSparkle(x: number, y: number, name: string) {
+      effectRendererRef.current?.addBirthSparkle(x, y, name);
     },
   }), []);
 
@@ -95,13 +126,11 @@ export const PixiCanvas = forwardRef<PixiCanvasHandle, PixiCanvasProps>(function
           return;
         }
 
-        const [tileTextures, animalTextures, foodTextures, characterTextures] =
-          await Promise.all([
-            loadTileTextures(),
-            loadAnimalTextures(),
-            loadFoodTextures(),
-            loadCharacterTextures(),
-          ]);
+        const [tileTextures, animalTextures, foodTextures] = await Promise.all([
+          loadTileTextures(),
+          loadAnimalTextures(),
+          loadFoodTextures(),
+        ]);
         if (!mounted) {
           app.destroy(true, { children: true, texture: true });
           return;
@@ -154,7 +183,7 @@ export const PixiCanvas = forwardRef<PixiCanvasHandle, PixiCanvasProps>(function
 
         // Create renderers
         const chunkManager = new ChunkManager(tileTextures, foodTextures);
-        const agentRenderer = new AgentRenderer(animalTextures, characterTextures);
+        const agentRenderer = new AgentRenderer(animalTextures);
         const effectRenderer = new EffectRenderer();
         const overlayRenderer = new OverlayRenderer(
           app.screen.width,
@@ -192,16 +221,24 @@ export const PixiCanvas = forwardRef<PixiCanvasHandle, PixiCanvasProps>(function
           chunkManager.updateVisibleChunks(viewport);
           updateZoomLevels(viewport, agentRenderer);
           syncDeepWater(viewport, deepWaterSprite);
+          onViewportChangeRef.current?.({
+            x: viewport.left,
+            y: viewport.top,
+            width: viewport.worldScreenWidth,
+            height: viewport.worldScreenHeight,
+          });
         };
         viewport.on('moved', onViewportMoved);
         viewport.on('zoomed', onViewportMoved);
         syncDeepWater(viewport, deepWaterSprite); // Initial sync
+        onViewportMoved();
 
         // Ticker for animations
         app.ticker.add((ticker) => {
           const dtMs = ticker.deltaMS;
           agentRenderer.tick(dtMs);
           effectRenderer.tick(dtMs);
+          overlayRenderer.tick(dtMs);
         });
 
         // Tile hover tracking
@@ -220,6 +257,7 @@ export const PixiCanvas = forwardRef<PixiCanvasHandle, PixiCanvasProps>(function
         viewport.on('pointerleave', onPointerLeave);
 
         readyRef.current = true;
+        setPixiReady(true);
       });
 
     return () => {
@@ -236,7 +274,15 @@ export const PixiCanvas = forwardRef<PixiCanvasHandle, PixiCanvasProps>(function
       overlayRendererRef.current = null;
       viewportRef.current = null;
 
-      Assets.unload(tilesetUrl);
+      // Unload every texture sheet this canvas loaded, not just the tileset,
+      // so route navigations don't leak GPU memory.
+      for (const url of [
+        ...tileTextureUrls,
+        ...animalTextureUrls,
+        ...foodTextureUrls,
+      ]) {
+        Assets.unload(url).catch(() => {});
+      }
 
       // Only destroy if init() completed — otherwise ResizePlugin._cancelResize
       // hasn't been assigned yet and destroy() will throw.
@@ -260,64 +306,29 @@ export const PixiCanvas = forwardRef<PixiCanvasHandle, PixiCanvasProps>(function
       return;
     chunkManagerRef.current.setAllTiles(tiles);
     chunkManagerRef.current.updateVisibleChunks(viewportRef.current);
-  }, [tiles]);
+  }, [tiles, pixiReady]);
 
   // Update agents when data changes
   useEffect(() => {
     if (!readyRef.current || !agentRendererRef.current) return;
     agentRendererRef.current.setAgents(agents);
-  }, [agents]);
+  }, [agents, pixiReady]);
 
   // Update overlays
   useEffect(() => {
     if (!overlayRendererRef.current) return;
     overlayRendererRef.current.setDayNight(dayNight);
-  }, [dayNight]);
+  }, [dayNight, pixiReady]);
 
   useEffect(() => {
     if (!overlayRendererRef.current) return;
     overlayRendererRef.current.setSeason(season);
-  }, [season]);
-
-  // Expose effect methods for event table callbacks
-  const addDamageNumber = useCallback((x: number, y: number, damage: number) => {
-    effectRendererRef.current?.addDamageNumber(x, y, damage);
-  }, []);
-
-  const addSignalBubble = useCallback(
-    (x: number, y: number, message: string) => {
-      effectRendererRef.current?.addSignalBubble(x, y, message);
-    },
-    [],
-  );
-
-  const addDeathFlash = useCallback((x: number, y: number) => {
-    effectRendererRef.current?.addDeathFlash(x, y);
-  }, []);
-
-  const addBirthSparkle = useCallback(
-    (x: number, y: number, name: string) => {
-      effectRendererRef.current?.addBirthSparkle(x, y, name);
-    },
-    [],
-  );
-
-  // Store effect callbacks on the container div for external access
-  useEffect(() => {
-    const el = containerRef.current;
-    if (!el) return;
-    (el as PixiCanvasElement).__pixiEffects = {
-      addDamageNumber,
-      addSignalBubble,
-      addDeathFlash,
-      addBirthSparkle,
-    };
-  }, [addDamageNumber, addSignalBubble, addDeathFlash, addBirthSparkle]);
+  }, [season, pixiReady]);
 
   // Sync selected agent into AgentRenderer
   useEffect(() => {
     agentRendererRef.current?.setSelectedAgent(selectedAgentId ?? null);
-  }, [selectedAgentId]);
+  }, [selectedAgentId, pixiReady]);
 
   const resetView = useCallback(() => {
     viewportRef.current?.animate({
@@ -374,12 +385,8 @@ function syncDeepWater(viewport: Viewport, sprite: TilingSprite | null) {
 function updateZoomLevels(viewport: Viewport, agentRenderer: AgentRenderer) {
   const scale = viewport.scale.x;
 
-  if (scale < 0.2) {
-    // World view — agents as tiny dots, no labels
-    agentRenderer.setDotMode(true);
-    agentRenderer.setLabelVisibility(false);
-  } else if (scale < 0.5) {
-    // Continent view — agents as colored dots
+  if (scale < 0.5) {
+    // World/continent view — agents as dots, no labels
     agentRenderer.setDotMode(true);
     agentRenderer.setLabelVisibility(false);
   } else if (scale < 1.5) {
@@ -391,16 +398,4 @@ function updateZoomLevels(viewport: Viewport, agentRenderer: AgentRenderer) {
     agentRenderer.setDotMode(false);
     agentRenderer.setLabelVisibility(true);
   }
-}
-
-/** Extended HTMLDivElement type with effect callbacks */
-export interface PixiEffects {
-  addDamageNumber: (x: number, y: number, damage: number) => void;
-  addSignalBubble: (x: number, y: number, message: string) => void;
-  addDeathFlash: (x: number, y: number) => void;
-  addBirthSparkle: (x: number, y: number, name: string) => void;
-}
-
-export interface PixiCanvasElement extends HTMLDivElement {
-  __pixiEffects?: PixiEffects;
 }
