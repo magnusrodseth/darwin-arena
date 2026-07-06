@@ -11,5 +11,8 @@ dist
 # SpacetimeDB local config (contains generated DB name)
 spacetime.local.json
 
+# API proxy identity token (persisted so restarts keep the same identity)
+.spacetime-proxy-token
+
 # Generated module bindings (regenerate with: pnpm run spacetime:generate)
 src/module_bindings/

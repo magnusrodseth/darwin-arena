@@ -6,8 +6,12 @@ import {
   getWorldState,
   getNearbyTiles,
   getNearbyAgents,
+  getRecentEventsNear,
 } from '@/lib/api-proxy';
 import { jsonResponse, errorResponse } from '@/lib/api-serializers';
+
+/** How many past ticks of nearby events a bot sees. */
+const EVENT_LOOKBACK_TICKS = 20n;
 
 export const Route = createFileRoute('/api/agent/world')({
   server: {
@@ -26,11 +30,19 @@ export const Route = createFileRoute('/api/agent/world')({
 
         const agent = getAgent(agentId);
         if (!agent) {
-          return errorResponse('Your agent is dead or not found', 404);
+          return errorResponse(
+            'Your agent is dead. GET /api/agent/me for details, POST /api/register to start over.',
+            404
+          );
         }
 
         const ws = getWorldState();
-        const vision = agent.vision;
+
+        // Night halves vision for everyone: same rule the NPC AI uses.
+        const isNight = ws?.dayNight === 'night';
+        const vision = isNight
+          ? Math.max(1, Math.floor(agent.vision / 2))
+          : agent.vision;
 
         const nearbyTiles = getNearbyTiles(agent.x, agent.y, vision).map((t) => ({
           x: t.x,
@@ -48,6 +60,34 @@ export const Route = createFileRoute('/api/agent/world')({
           health: a.health,
           strength: a.strength,
           speed: a.speed,
+          isNpc: a.npcType !== undefined && a.npcType !== null,
+          npcType: a.npcType ?? null,
+          reputation: {
+            betrayalCount: a.betrayalCount,
+            giftsReceivedUnique: a.giftsReceivedUnique,
+            honestSignals: a.honestSignals,
+            dishonestSignals: a.dishonestSignals,
+          },
+        }));
+
+        const sinceTick =
+          ws && ws.currentTick > EVENT_LOOKBACK_TICKS
+            ? ws.currentTick - EVENT_LOOKBACK_TICKS
+            : 0n;
+        // Events carry slightly farther than sight so bots can react to
+        // nearby drama (a scream in the dark is still audible).
+        const eventRadius = Math.max(agent.vision * 2, 8);
+        const recentEvents = getRecentEventsNear(
+          agent.x,
+          agent.y,
+          eventRadius,
+          sinceTick
+        ).map((e) => ({
+          type: e.type,
+          tick: e.tick.toString(),
+          x: e.x,
+          y: e.y,
+          ...e.data,
         }));
 
         return jsonResponse({
@@ -55,9 +95,11 @@ export const Route = createFileRoute('/api/agent/world')({
           dayNight: ws?.dayNight ?? null,
           season: ws?.season ?? null,
           population: ws?.totalAgentsAlive ?? null,
+          effective_vision: vision,
           your_position: { x: agent.x, y: agent.y },
           nearby_tiles: nearbyTiles,
           nearby_agents: nearbyAgents,
+          recent_events: recentEvents,
         });
       },
     },

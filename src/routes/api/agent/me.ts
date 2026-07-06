@@ -1,5 +1,11 @@
 import { createFileRoute } from '@tanstack/react-router';
-import { authenticateRequest, getProxy, getAgent, getWorldState } from '@/lib/api-proxy';
+import {
+  authenticateRequest,
+  getProxy,
+  getAgent,
+  getWorldState,
+  findDeathEvent,
+} from '@/lib/api-proxy';
 import { jsonResponse, errorResponse } from '@/lib/api-serializers';
 
 export const Route = createFileRoute('/api/agent/me')({
@@ -17,12 +23,24 @@ export const Route = createFileRoute('/api/agent/me')({
           return errorResponse('SpacetimeDB proxy unavailable', 503);
         }
 
-        const agent = getAgent(agentId);
-        if (!agent) {
-          return errorResponse('Your agent is dead or not found', 404);
-        }
-
         const ws = getWorldState();
+        const agent = getAgent(agentId);
+
+        if (!agent) {
+          // The key is valid but the creature is gone: report the death
+          // instead of a bare 404 so bots can react (e.g. re-register).
+          const death = findDeathEvent(agentId);
+          return jsonResponse({
+            id: agentId.toString(),
+            alive: false,
+            cause_of_death: (death?.data.causeOfDeath as string) ?? 'unknown',
+            ticks_survived: (death?.data.ticksSurvived as string) ?? null,
+            died_at_tick: death?.tick?.toString() ?? null,
+            currentTick: ws?.currentTick ?? null,
+            message:
+              'Your agent has died. POST /api/register with a new name to start a fresh lineage.',
+          });
+        }
 
         return jsonResponse({
           id: agent.id,
@@ -47,12 +65,17 @@ export const Route = createFileRoute('/api/agent/me')({
             generosity: agent.generosity,
             sociability: agent.sociability,
           },
+          reputation: {
+            betrayalCount: agent.betrayalCount,
+            giftsReceivedUnique: agent.giftsReceivedUnique,
+            honestSignals: agent.honestSignals,
+            dishonestSignals: agent.dishonestSignals,
+          },
           generation: agent.generation,
           bornTick: agent.bornTick,
           kills: agent.kills,
           giftsGivenCount: agent.giftsGivenCount,
           offspringCount: agent.offspringCount,
-          territoryScore: agent.territoryScore,
           pendingAction: agent.pendingAction ?? null,
           currentTick: ws?.currentTick ?? null,
         });

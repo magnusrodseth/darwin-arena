@@ -47,11 +47,18 @@
   "actions": {
     "move": { "params": { "direction": "N|S|E|W|NE|NW|SE|SW" }, "energy_cost": 1 },
     "forage": { "params": {}, "energy_cost": 0 },
-    "attack": { "params": { "targetId": "string" }, "energy_cost": 3 },
-    "rest": { "params": {}, "energy_cost": 0 },
-    "signal": { "params": { "message": "string(64)", "radius": "number" }, "energy_cost": 2 },
-    "breed": { "params": { "partnerId": "string" }, "energy_cost": 30 },
-    "gift": { "params": { "targetId": "string", "amount": "number" }, "energy_cost": "amount" }
+    "attack": { "params": { "targetId": "string or number" }, "energy_cost": 3 },
+    "rest": { "params": {}, "energy_cost": 2, "effect": "+3 health" },
+    "signal": {
+      "params": {
+        "message": "string(64)",
+        "radius": "number",
+        "claim": "optional { type: food|danger|empty|agents, x, y } — verified by the world, builds honesty reputation"
+      },
+      "energy_cost": 2
+    },
+    "breed": { "params": { "partnerId": "string or number" }, "energy_cost": 30, "requires": "both >= 45 energy, adjacent, mutual same-tick" },
+    "gift": { "params": { "targetId": "string or number", "amount": "number" }, "energy_cost": "amount" }
   },
   "tick_rate_ms": 5000,
   "rules_url": "/docs",
