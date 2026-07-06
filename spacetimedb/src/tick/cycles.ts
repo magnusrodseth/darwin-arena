@@ -1,6 +1,7 @@
 import type { TickCtx, TickState } from './types';
 import { getDayNight } from '../domain/day-night';
 import { getSeason } from '../domain/seasons';
+import { logWorldEvent } from './world-events';
 
 export function updateDayNightCycle(ctx: TickCtx, state: TickState): void {
   const prevDayNight = state.worldState.dayNight;
@@ -23,20 +24,24 @@ export function updateSeasonCycle(ctx: TickCtx, state: TickState): void {
   state.newSeason = getSeason(Number(state.nextTick));
 
   if (state.newSeason !== prevSeason) {
+    // Wording matches the actual multipliers in domain/seasons.ts:
+    // spring 0.8x, summer 1.5x, autumn 0.6x, winter 0.3x respawn speed.
     const seasonMessages: Record<string, string> = {
-      spring: 'Spring has arrived. Food regrowth returns to normal.',
-      summer: 'Summer is here. Food regrowth is doubled.',
-      autumn: 'Autumn has come. Food regrowth returns to normal.',
-      winter: 'Winter has begun. Food regrowth halved.',
+      spring: 'Spring has arrived. Food regrowth slows slightly.',
+      summer: 'Summer is here. Food regrows 50% faster.',
+      autumn: 'Autumn has come. Food regrowth slows noticeably.',
+      winter: 'Winter has begun. Food regrows at a third of its normal pace.',
     };
+    const message =
+      seasonMessages[state.newSeason] ||
+      `Season changed to ${state.newSeason}.`;
     ctx.db.cycleEvent.insert({
       id: 0n,
       tick: state.nextTick,
       cycleType: 'season',
       newValue: state.newSeason,
-      message:
-        seasonMessages[state.newSeason] ||
-        `Season changed to ${state.newSeason}.`,
+      message,
     });
+    logWorldEvent(ctx, state.nextTick, 'season', message);
   }
 }

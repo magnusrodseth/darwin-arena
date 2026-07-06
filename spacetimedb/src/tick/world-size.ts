@@ -12,6 +12,8 @@ import {
   emergeIsland as emergeIslandDomain,
   selectTilesForContraction,
 } from '../domain/world-generation';
+import { killAgent } from './deaths';
+import { logWorldEvent } from './world-events';
 
 export function updateWorldSize(ctx: TickCtx, state: TickState): void {
   if (Number(state.nextTick) % 100 !== 0) return;
@@ -88,13 +90,15 @@ function growExistingContinent(ctx: TickCtx, state: TickState): void {
   });
 
   if (newTiles.length > 0) {
+    const message = `${bestCont.name} has grown by ${newTiles.length} tiles.`;
     ctx.db.worldChangeEvent.insert({
       id: 0n,
       tick: state.nextTick,
       changeType: 'grow',
       tilesAffected: newTiles.length,
-      message: `${bestCont.name} has grown by ${newTiles.length} tiles.`,
+      message,
     });
+    logWorldEvent(ctx, state.nextTick, 'world_grow', message);
   }
 }
 
@@ -144,13 +148,15 @@ function emergeNewIsland(ctx: TickCtx, state: TickState): void {
     state.tileByPos.set(tileKey(td.x, td.y), inserted);
   }
 
+  const emergeMessage = `A new island has emerged: ${islandName}!`;
   ctx.db.worldChangeEvent.insert({
     id: 0n,
     tick: state.nextTick,
     changeType: 'emerge',
     tilesAffected: newTiles.length,
-    message: `A new island has emerged: ${islandName}!`,
+    message: emergeMessage,
   });
+  logWorldEvent(ctx, state.nextTick, 'world_emerge', emergeMessage);
 }
 
 function contractWorld(ctx: TickCtx, state: TickState): void {
@@ -174,6 +180,7 @@ function contractWorld(ctx: TickCtx, state: TickState): void {
   }
 
   const toRemove = selectTilesForContraction(tilesWithAge, continentInfos, 30);
+  const removedPositions = new Set<string>();
 
   for (const removeTile of toRemove) {
     const tileRow = state.tileByPos.get(
@@ -182,6 +189,7 @@ function contractWorld(ctx: TickCtx, state: TickState): void {
     if (tileRow) {
       ctx.db.tile.id.delete(tileRow.id);
       state.tileByPos.delete(tileKey(removeTile.x, removeTile.y));
+      removedPositions.add(tileKey(removeTile.x, removeTile.y));
 
       const cont = ctx.db.continent.id.find(BigInt(removeTile.continentId));
       if (cont && cont.tileCount > 0) {
@@ -193,13 +201,25 @@ function contractWorld(ctx: TickCtx, state: TickState): void {
     }
   }
 
+  // Agents standing on removed tiles drown instead of lingering on water.
+  if (removedPositions.size > 0) {
+    const stranded = [...state.agentById.values()].filter((a) =>
+      removedPositions.has(tileKey(a.x, a.y))
+    );
+    for (const a of stranded) {
+      killAgent(ctx, state, a, 'world_contraction');
+    }
+  }
+
   if (toRemove.length > 0) {
+    const message = `The world has contracted. ${toRemove.length} tiles lost to the sea.`;
     ctx.db.worldChangeEvent.insert({
       id: 0n,
       tick: state.nextTick,
       changeType: 'contract',
       tilesAffected: toRemove.length,
-      message: `The world has contracted. ${toRemove.length} tiles lost to the sea.`,
+      message,
     });
+    logWorldEvent(ctx, state.nextTick, 'world_contract', message);
   }
 }

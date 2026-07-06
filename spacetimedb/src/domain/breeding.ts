@@ -12,7 +12,9 @@ import { isAdjacent } from './spatial';
 import { nextBool, nextInt, nextFloat } from './rng';
 import { getBiomeBias } from './personality';
 
-const BREED_ENERGY_THRESHOLD = 30;
+// Must stay above the 30-energy breed cost so a parent at the threshold
+// survives the act instead of breeding itself to 0 and starving.
+const BREED_ENERGY_THRESHOLD = 45;
 const MUTATION_CHANCE = 0.1;
 const GENE_MIN = 1;
 const GENE_MAX = 10;

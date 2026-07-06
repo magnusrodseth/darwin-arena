@@ -6,11 +6,12 @@ import {
   inheritPersonality,
 } from '../breeding';
 import { createRng } from '../rng';
-import type { GeneStats, PersonalitySeed, TileType } from '../types';
+import type { GeneStats, PersonalitySeed } from '../types';
 
 describe('canBreed', () => {
-  const agentA = { energy: 30, position: { x: 5, y: 5 } };
-  const agentB = { energy: 30, position: { x: 6, y: 5 } };
+  // Threshold is 45: above the 30-energy cost so parents survive breeding.
+  const agentA = { energy: 45, position: { x: 5, y: 5 } };
+  const agentB = { energy: 45, position: { x: 6, y: 5 } };
 
   it('mutual adjacent agents with enough energy can breed', () => {
     expect(canBreed(agentA, agentB, true)).toBe(true);
@@ -22,42 +23,52 @@ describe('canBreed', () => {
 
   it('agent A below energy threshold fails', () => {
     expect(
-      canBreed({ energy: 29, position: { x: 5, y: 5 } }, agentB, true)
+      canBreed({ energy: 44, position: { x: 5, y: 5 } }, agentB, true)
     ).toBe(false);
   });
 
   it('agent B below energy threshold fails', () => {
     expect(
-      canBreed(agentA, { energy: 29, position: { x: 6, y: 5 } }, true)
+      canBreed(agentA, { energy: 44, position: { x: 6, y: 5 } }, true)
     ).toBe(false);
   });
 
   it('non-adjacent agents fail', () => {
     expect(
-      canBreed(agentA, { energy: 30, position: { x: 8, y: 5 } }, true)
+      canBreed(agentA, { energy: 45, position: { x: 8, y: 5 } }, true)
     ).toBe(false);
   });
 
   it('same position fails (not adjacent)', () => {
     expect(
-      canBreed(agentA, { energy: 30, position: { x: 5, y: 5 } }, true)
+      canBreed(agentA, { energy: 45, position: { x: 5, y: 5 } }, true)
     ).toBe(false);
   });
 
   it('diagonal adjacent works', () => {
     expect(
-      canBreed(agentA, { energy: 30, position: { x: 6, y: 6 } }, true)
+      canBreed(agentA, { energy: 45, position: { x: 6, y: 6 } }, true)
     ).toBe(true);
   });
 
-  it('both at exactly 30 energy can breed', () => {
+  it('at exactly the threshold both can breed and survive the cost', () => {
+    expect(
+      canBreed(
+        { energy: 45, position: { x: 0, y: 0 } },
+        { energy: 45, position: { x: 1, y: 0 } },
+        true
+      )
+    ).toBe(true);
+  });
+
+  it('at the old 30-energy threshold breeding is refused (would be suicide)', () => {
     expect(
       canBreed(
         { energy: 30, position: { x: 0, y: 0 } },
         { energy: 30, position: { x: 1, y: 0 } },
         true
       )
-    ).toBe(true);
+    ).toBe(false);
   });
 });
 

@@ -52,46 +52,47 @@ describe('getSeason', () => {
 });
 
 describe('getFoodRespawnMultiplier', () => {
-  it('spring is 1', () => {
-    expect(getFoodRespawnMultiplier('spring')).toBe(1);
+  it('spring is 0.8', () => {
+    expect(getFoodRespawnMultiplier('spring')).toBe(0.8);
   });
 
-  it('summer is 2', () => {
-    expect(getFoodRespawnMultiplier('summer')).toBe(2);
+  it('summer is 1.5', () => {
+    expect(getFoodRespawnMultiplier('summer')).toBe(1.5);
   });
 
-  it('autumn is 1', () => {
-    expect(getFoodRespawnMultiplier('autumn')).toBe(1);
+  it('autumn is 0.6', () => {
+    expect(getFoodRespawnMultiplier('autumn')).toBe(0.6);
   });
 
-  it('winter is 0.5', () => {
-    expect(getFoodRespawnMultiplier('winter')).toBe(0.5);
+  it('winter is 0.3', () => {
+    expect(getFoodRespawnMultiplier('winter')).toBe(0.3);
   });
 });
 
 describe('calculateFoodRespawnDelay', () => {
-  it('spring: base ticks unchanged', () => {
-    expect(calculateFoodRespawnDelay(100, 'spring')).toBe(100);
+  // Delay = floor(base / multiplier): higher multiplier = faster regrowth.
+  it('spring: slightly slower than base', () => {
+    expect(calculateFoodRespawnDelay(100, 'spring')).toBe(125);
   });
 
-  it('summer: base ticks halved', () => {
-    expect(calculateFoodRespawnDelay(100, 'summer')).toBe(50);
+  it('summer: 50% faster than base', () => {
+    expect(calculateFoodRespawnDelay(100, 'summer')).toBe(66);
   });
 
-  it('autumn: base ticks unchanged', () => {
-    expect(calculateFoodRespawnDelay(100, 'autumn')).toBe(100);
+  it('autumn: noticeably slower than base', () => {
+    expect(calculateFoodRespawnDelay(100, 'autumn')).toBe(166);
   });
 
-  it('winter: base ticks doubled', () => {
-    expect(calculateFoodRespawnDelay(100, 'winter')).toBe(200);
+  it('winter: over 3x slower than base', () => {
+    expect(calculateFoodRespawnDelay(100, 'winter')).toBe(333);
   });
 
   it('floors the result', () => {
-    expect(calculateFoodRespawnDelay(75, 'summer')).toBe(37);
+    expect(calculateFoodRespawnDelay(75, 'summer')).toBe(50);
   });
 
   it('odd base with winter', () => {
-    expect(calculateFoodRespawnDelay(51, 'winter')).toBe(102);
+    expect(calculateFoodRespawnDelay(51, 'winter')).toBe(170);
   });
 
   it('zero base ticks', () => {

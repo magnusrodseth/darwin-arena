@@ -2,10 +2,18 @@ import type { TileData, TileType } from './types';
 import type { Rng } from './rng';
 import { nextInt } from './rng';
 
+/**
+ * Economy calibration (July 2026): the population's passive+movement burn is
+ * ~1.5 energy/agent/tick, so sustainable population ≈ total respawn flux / 1.5.
+ * Flux per tile ≈ avgYield / respawnTicks. These numbers target a flux of
+ * ~350 energy/tick on a ~2100-foragable-tile world → ~230 agents sustained
+ * by plants alone, with carrion recycling and gifts on top.
+ */
 const FORAGE_YIELD: Partial<Record<TileType, [number, number]>> = {
-  forest:   [5, 15],
-  plains:   [1, 5],
-  mountain: [1, 3],
+  forest:   [8, 20],
+  plains:   [2, 8],
+  mountain: [2, 6],
+  desert:   [1, 3],
 };
 
 export function canForage(tile: TileData): boolean {
@@ -15,12 +23,16 @@ export function canForage(tile: TileData): boolean {
 
 export function getBiomeBaseRespawnTicks(tileType: TileType): number {
   switch (tileType) {
-    case 'forest':   return 400;
-    case 'plains':   return 300;
-    case 'mountain': return 600;
-    default:         return 400;
+    case 'forest':   return 60;
+    case 'plains':   return 50;
+    case 'mountain': return 120;
+    case 'desert':   return 300;
+    default:         return 100;
   }
 }
+
+/** Standing food rots after this many ticks if nobody eats it. */
+export const FOOD_DECAY_TICKS = 150;
 
 export function calculateForageYield(
   rng: Rng,

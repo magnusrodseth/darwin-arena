@@ -10,6 +10,7 @@ import {
 } from '../domain/breeding';
 import { assembleMemoryPrompt } from '../domain/personality';
 import { applyBreedCost } from '../domain/energy';
+import { logWorldEvent } from './world-events';
 import type { PersonalitySeed, TileType } from '../domain/types';
 
 export function resolveBreeding(ctx: TickCtx, state: TickState): void {
@@ -213,5 +214,16 @@ export function resolveBreeding(ctx: TickCtx, state: TickState): void {
       x: a.x,
       y: a.y,
     });
+
+    // Player lineages are notable; NPC births would flood the log.
+    if (!offspringNpcType) {
+      logWorldEvent(
+        ctx,
+        state.nextTick,
+        'birth',
+        `${offspringName} (gen ${stats.generation}) was born to ${a.name} and ${partner.name}.`,
+        { x: a.x, y: a.y, primaryAgentId: offspring.id }
+      );
+    }
   }
 }

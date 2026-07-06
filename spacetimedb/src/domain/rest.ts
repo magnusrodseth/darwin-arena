@@ -1,6 +1,8 @@
 import type { TileType } from './types';
 
-const REST_ENERGY_COST = 5;
+// Kept low so resting is a viable recovery action: a resting agent pays this
+// on top of the -1 passive decay, and regains health it can spend later.
+const REST_ENERGY_COST = 2;
 const REST_HEALTH_GAIN = 3;
 const HEALTH_CAP = 50;
 

@@ -11,5 +11,6 @@ export { advanceFoodRespawns } from './food-respawn';
 export { processDeaths } from './deaths';
 export { updateDayNightCycle, updateSeasonCycle } from './cycles';
 export { updateWorldSize } from './world-size';
+export { pruneHistory } from './prune';
 export { clearPendingActions, finalizeWorldState } from './finalize';
 export type { TickState, AgentRow, TileRow, WorldStateRow, TickCtx } from './types';

@@ -25,8 +25,12 @@ describe('canForage', () => {
     expect(canForage(makeTile({ tileType: 'forest', foodAvailable: false }))).toBe(false);
   });
 
-  it('plains is not forageable even with food flag', () => {
-    expect(canForage(makeTile({ tileType: 'plains', foodAvailable: true }))).toBe(false);
+  it('plains with food is forageable', () => {
+    expect(canForage(makeTile({ tileType: 'plains', foodAvailable: true }))).toBe(true);
+  });
+
+  it('desert with food is forageable (sparse but not a dead zone)', () => {
+    expect(canForage(makeTile({ tileType: 'desert', foodAvailable: true }))).toBe(true);
   });
 
   it('tile with carrion is forageable regardless of type', () => {
@@ -56,15 +60,28 @@ describe('calculateForageYield', () => {
     expect(returnedRng).toBe(rng);
   });
 
-  it('returns random 5-15 for forest food', () => {
+  it('returns random 8-20 for forest food', () => {
     let rng = createRng(42);
     for (let i = 0; i < 50; i++) {
       const [amount, nextRng] = calculateForageYield(
         rng,
         makeTile({ tileType: 'forest', foodAvailable: true })
       );
-      expect(amount).toBeGreaterThanOrEqual(5);
-      expect(amount).toBeLessThanOrEqual(15);
+      expect(amount).toBeGreaterThanOrEqual(8);
+      expect(amount).toBeLessThanOrEqual(20);
+      rng = nextRng;
+    }
+  });
+
+  it('returns random 2-8 for plains food', () => {
+    let rng = createRng(7);
+    for (let i = 0; i < 50; i++) {
+      const [amount, nextRng] = calculateForageYield(
+        rng,
+        makeTile({ tileType: 'plains', foodAvailable: true })
+      );
+      expect(amount).toBeGreaterThanOrEqual(2);
+      expect(amount).toBeLessThanOrEqual(8);
       rng = nextRng;
     }
   });

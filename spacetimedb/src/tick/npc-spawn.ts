@@ -230,15 +230,6 @@ export function manageNpcPopulation(ctx: TickCtx, state: TickState): void {
     typeIdx = (typeIdx + 1) % deficits.length;
   }
 
-  // Update world state counters
-  if (spawned > 0) {
-    const ws = ctx.db.worldState.id.find(0n);
-    if (ws) {
-      ctx.db.worldState.id.update({
-        ...ws,
-        totalAgentsAlive: ws.totalAgentsAlive + spawned,
-        totalAgentsEver: ws.totalAgentsEver + BigInt(spawned),
-      });
-    }
-  }
+  // World state counters are settled once in finalizeWorldState: each spawn
+  // above already incremented state.birthCount and joined state.agentById.
 }

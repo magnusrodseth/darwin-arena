@@ -96,6 +96,61 @@ describe('parseAction', () => {
       expect(result).toEqual({ action: 'move', direction: dir });
     }
   });
+
+  // HTTP API clients serialize u64 IDs as strings — all ID fields must
+  // accept both representations.
+  it('parses attack with string targetId', () => {
+    const result = parseAction('{"action":"attack","targetId":"42"}');
+    expect(result).toEqual({ action: 'attack', targetId: 42n });
+  });
+
+  it('parses breed with string partnerId', () => {
+    const result = parseAction('{"action":"breed","partnerId":"7"}');
+    expect(result).toEqual({ action: 'breed', partnerId: 7n });
+  });
+
+  it('parses gift with string targetId', () => {
+    const result = parseAction('{"action":"gift","targetId":"5","amount":10}');
+    expect(result).toEqual({ action: 'gift', targetId: 5n, amount: 10 });
+  });
+
+  it('rejects non-numeric string targetId', () => {
+    expect(parseAction('{"action":"attack","targetId":"abc"}')).toBeNull();
+    expect(parseAction('{"action":"attack","targetId":"-3"}')).toBeNull();
+  });
+
+  it('parses signal with a structured claim', () => {
+    const result = parseAction(
+      '{"action":"signal","message":"food here","radius":2,"claim":{"type":"food","x":3,"y":4}}'
+    );
+    expect(result).toEqual({
+      action: 'signal',
+      message: 'food here',
+      radius: 2,
+      claim: { type: 'food', x: 3, y: 4 },
+    });
+  });
+
+  it('drops malformed claims but keeps the signal', () => {
+    const badType = parseAction(
+      '{"action":"signal","message":"hi","radius":2,"claim":{"type":"treasure","x":1,"y":1}}'
+    );
+    expect(badType).toEqual({ action: 'signal', message: 'hi', radius: 2 });
+
+    const badCoords = parseAction(
+      '{"action":"signal","message":"hi","radius":2,"claim":{"type":"food","x":"a","y":1}}'
+    );
+    expect(badCoords).toEqual({ action: 'signal', message: 'hi', radius: 2 });
+  });
+
+  it('parses all valid claim types', () => {
+    for (const type of ['food', 'danger', 'empty', 'agents']) {
+      const result = parseAction(
+        `{"action":"signal","message":"m","radius":1,"claim":{"type":"${type}","x":0,"y":0}}`
+      );
+      expect(result).toMatchObject({ claim: { type } });
+    }
+  });
 });
 
 describe('groupActionsByType', () => {

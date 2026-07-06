@@ -5,7 +5,8 @@
 import type { TickCtx, TickState, AgentRow } from './types';
 import { updateAgent } from './state';
 import { chebyshevDistance } from '../domain/spatial';
-import type { Direction, AgentAction } from '../domain/types';
+import { getEffectiveVision } from '../domain/day-night';
+import type { Direction, AgentAction, DayNight } from '../domain/types';
 
 const ALL_DIRECTIONS: Direction[] = ['N', 'S', 'E', 'W', 'NE', 'NW', 'SE', 'SW'];
 
@@ -22,10 +23,16 @@ function perceive(agent: AgentRow, state: TickState): Perception {
   const nearbyAgents: AgentRow[] = [];
   const adjacentAgents: AgentRow[] = [];
 
+  // At night every creature sees half as far — ambushes become possible.
+  const vision = getEffectiveVision(
+    agent.vision,
+    state.worldState.dayNight as DayNight
+  );
+
   for (const other of state.agentById.values()) {
     if (other.id === agent.id) continue;
     const dist = chebyshevDistance(agent, other);
-    if (dist <= agent.vision) nearbyAgents.push(other);
+    if (dist <= vision) nearbyAgents.push(other);
     if (dist <= 1) adjacentAgents.push(other);
   }
 
@@ -40,7 +47,7 @@ function perceive(agent: AgentRow, state: TickState): Perception {
       if (tile.foodAvailable) onFood = true;
       if (tile.carrionEnergy > 0) onCarrion = true;
     }
-    if (dist <= agent.vision) {
+    if (dist <= vision) {
       if (tile.foodAvailable) visibleFood.push({ x: tile.x, y: tile.y });
       if (tile.carrionEnergy > 0) visibleCarrion.push({ x: tile.x, y: tile.y });
     }

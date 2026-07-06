@@ -14,13 +14,19 @@ export function clearPendingActions(ctx: TickCtx, state: TickState): void {
 export function finalizeWorldState(ctx: TickCtx, state: TickState): void {
   const [seedVal] = nextInt(state.rng.value, 0, 2147483647);
 
+  // Re-read the row instead of spreading the tick-start snapshot, so writes
+  // committed after the snapshot (e.g. registrations) are not clobbered.
+  const fresh = ctx.db.worldState.id.find(0n) ?? state.worldState;
+
   ctx.db.worldState.id.update({
-    ...state.worldState,
+    ...fresh,
     currentTick: state.nextTick,
     dayNight: state.newDayNight,
     season: state.newSeason,
-    totalAgentsAlive:
-      state.worldState.totalAgentsAlive + state.birthCount - state.deathCount,
+    // agentById tracks every insert/delete during the tick, so its size is
+    // the authoritative living count (idempotent, unlike +births-deaths).
+    totalAgentsAlive: state.agentById.size,
+    totalAgentsEver: fresh.totalAgentsEver + BigInt(state.birthCount),
     rngSeed: BigInt(seedVal),
   });
 }

@@ -109,16 +109,16 @@ describe('generateOriginIsland', () => {
     }
   });
 
-  it('forest tiles have foodAvailable true', () => {
+  it('initial food is sparse and only on foragable biomes', () => {
     const rng = createRng(42);
     const [tiles] = generateOriginIsland(rng);
 
-    for (const t of tiles) {
-      if (t.tileType === 'forest') {
-        expect(t.foodAvailable).toBe(true);
-      } else {
-        expect(t.foodAvailable).toBe(false);
-      }
+    const foodTiles = tiles.filter((t) => t.foodAvailable);
+    // Initial spawn chances are 3%/1%/0.5%, so standing food should be rare;
+    // the respawn system (not initial rolls) drives the ongoing economy.
+    expect(foodTiles.length / tiles.length).toBeLessThan(0.1);
+    for (const t of foodTiles) {
+      expect(['forest', 'plains', 'mountain']).toContain(t.tileType);
     }
   });
 });

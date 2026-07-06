@@ -69,6 +69,7 @@ export interface ActionSignal {
   action: 'signal';
   message: string;
   radius: number;
+  claim?: SignalClaim;
 }
 export interface ActionBreed {
   action: 'breed';

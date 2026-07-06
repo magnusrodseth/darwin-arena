@@ -1,4 +1,4 @@
-import type { AgentAction } from './types';
+import type { AgentAction, SignalClaim } from './types';
 
 const VALID_ACTIONS = new Set([
   'move',
@@ -21,6 +21,31 @@ const VALID_DIRECTIONS = new Set([
   'SW',
 ]);
 
+const VALID_CLAIM_TYPES = new Set(['food', 'danger', 'empty', 'agents']);
+
+/**
+ * Agent IDs arrive as numbers (SDK clients), bigints, or decimal strings
+ * (HTTP API clients serialize u64 as string). Accept all three.
+ */
+function coerceId(value: unknown): bigint | null {
+  if (typeof value === 'bigint') return value;
+  if (typeof value === 'number' && Number.isInteger(value) && value >= 0) {
+    return BigInt(value);
+  }
+  if (typeof value === 'string' && /^\d+$/.test(value)) {
+    return BigInt(value);
+  }
+  return null;
+}
+
+function parseClaim(value: unknown): SignalClaim | undefined {
+  if (typeof value !== 'object' || value === null) return undefined;
+  const c = value as Record<string, unknown>;
+  if (typeof c.type !== 'string' || !VALID_CLAIM_TYPES.has(c.type)) return undefined;
+  if (typeof c.x !== 'number' || typeof c.y !== 'number') return undefined;
+  return { type: c.type as SignalClaim['type'], x: c.x, y: c.y };
+}
+
 export function parseAction(json: string): AgentAction | null {
   try {
     const parsed = JSON.parse(json);
@@ -38,33 +63,38 @@ export function parseAction(json: string): AgentAction | null {
       case 'forage':
         return { action: 'forage' };
 
-      case 'attack':
-        if (typeof parsed.targetId !== 'number' && typeof parsed.targetId !== 'bigint')
-          return null;
-        return { action: 'attack', targetId: BigInt(parsed.targetId) };
+      case 'attack': {
+        const targetId = coerceId(parsed.targetId);
+        if (targetId === null) return null;
+        return { action: 'attack', targetId };
+      }
 
       case 'rest':
         return { action: 'rest' };
 
-      case 'signal':
+      case 'signal': {
         if (typeof parsed.message !== 'string') return null;
         if (typeof parsed.radius !== 'number') return null;
-        return { action: 'signal', message: parsed.message, radius: parsed.radius };
+        const claim = parseClaim(parsed.claim);
+        return { action: 'signal', message: parsed.message, radius: parsed.radius, claim };
+      }
 
-      case 'breed':
-        if (typeof parsed.partnerId !== 'number' && typeof parsed.partnerId !== 'bigint')
-          return null;
-        return { action: 'breed', partnerId: BigInt(parsed.partnerId) };
+      case 'breed': {
+        const partnerId = coerceId(parsed.partnerId);
+        if (partnerId === null) return null;
+        return { action: 'breed', partnerId };
+      }
 
-      case 'gift':
-        if (typeof parsed.targetId !== 'number' && typeof parsed.targetId !== 'bigint')
-          return null;
+      case 'gift': {
+        const targetId = coerceId(parsed.targetId);
+        if (targetId === null) return null;
         if (typeof parsed.amount !== 'number') return null;
         return {
           action: 'gift',
-          targetId: BigInt(parsed.targetId),
+          targetId,
           amount: parsed.amount,
         };
+      }
 
       default:
         return null;

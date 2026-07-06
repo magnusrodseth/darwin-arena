@@ -413,6 +413,7 @@ import {
   updateDayNightCycle,
   updateSeasonCycle,
   updateWorldSize,
+  pruneHistory,
   clearPendingActions,
   finalizeWorldState,
 } from './tick';
@@ -652,6 +653,18 @@ function spawnAgentHelper(ctx: any, name: string, controllerId: any) {
     rngSeed: BigInt(seedVal),
   });
 
+  // Announce the newcomer in the persistent spectator feed
+  ctx.db.worldEvent.insert({
+    id: 0n,
+    tick: ws.currentTick,
+    eventType: 'agent_joined',
+    message: `${name} has entered the arena.`,
+    x: spawnPos.x,
+    y: spawnPos.y,
+    primaryAgentId: agentRow.id,
+    secondaryAgentId: undefined,
+  });
+
   return agentRow;
 }
 
@@ -738,34 +751,44 @@ export const tick_update = spacetimedb.reducer(
     const ws = ctx.db.worldState.id.find(0n);
     if (!ws) return;
 
-    const state = buildTickState(ctx, ws);
+    // The pipeline is guarded so a failing stage can never take the schedule
+    // down with it: an uncaught throw would roll back this whole transaction,
+    // including the re-schedule below, freezing the world until a manual
+    // restart_ticks. A partially applied tick is preferable to a dead one.
+    try {
+      const state = buildTickState(ctx, ws);
 
-    // ─── NPC AI (before action resolution) ───
-    computeNpcActions(ctx, state);
+      // ─── NPC AI (before action resolution) ───
+      computeNpcActions(ctx, state);
 
-    // ─── Action resolution ───
-    resolveMoves(ctx, state);
-    resolveAttacks(ctx, state);
-    resolveForaging(ctx, state);
-    resolveRests(ctx, state);
-    resolveSignals(ctx, state);
-    resolveGifts(ctx, state);
-    resolveBreeding(ctx, state);
+      // ─── Action resolution ───
+      resolveMoves(ctx, state);
+      resolveAttacks(ctx, state);
+      resolveForaging(ctx, state);
+      resolveRests(ctx, state);
+      resolveSignals(ctx, state);
+      resolveGifts(ctx, state);
+      resolveBreeding(ctx, state);
 
-    // ─── World simulation ───
-    applyPassiveEnergyDecay(ctx, state);
-    advanceFoodRespawns(ctx, state);
-    processDeaths(ctx, state);
-    manageNpcPopulation(ctx, state);
-    updateDayNightCycle(ctx, state);
-    updateSeasonCycle(ctx, state);
-    updateWorldSize(ctx, state);
+      // ─── World simulation ───
+      applyPassiveEnergyDecay(ctx, state);
+      advanceFoodRespawns(ctx, state);
+      processDeaths(ctx, state);
+      manageNpcPopulation(ctx, state);
+      updateDayNightCycle(ctx, state);
+      updateSeasonCycle(ctx, state);
+      updateWorldSize(ctx, state);
+      pruneHistory(ctx, state);
 
-    // ─── Finalize ───
-    clearPendingActions(ctx, state);
-    finalizeWorldState(ctx, state);
+      // ─── Finalize ───
+      clearPendingActions(ctx, state);
+      finalizeWorldState(ctx, state);
+    } catch (e) {
+      const detail = e instanceof Error ? (e.stack ?? e.message) : String(e);
+      console.error(`tick_update failed at tick ${ws.currentTick}: ${detail}`);
+    }
 
-    // Re-schedule next tick
+    // Re-schedule next tick — must always run
     ctx.db.tickSchedule.insert({
       scheduledId: 0n,
       scheduledAt: ScheduleAt.time(

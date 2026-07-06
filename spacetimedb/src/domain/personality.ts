@@ -50,7 +50,7 @@ export function getBiomeBias(biome: TileType): BiomeBias {
       };
     case 'mountain':
       return {
-        temperament: { aggression: 0, trust: -1, curiosity: -1, generosity: 0, sociability: 0 },
+        temperament: { aggression: 0, trust: -1, curiosity: -1, generosity: 0, sociability: -1 },
         valueBias: ['survival', 'dominance'],
       };
     case 'shallow_water':
