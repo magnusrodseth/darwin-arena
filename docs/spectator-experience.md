@@ -1,5 +1,12 @@
 # Spectator Experience
 
+> **Status (July 2026):** the live local view is built and shipped on `/watch`
+> (zoomable PixiJS map, agent sprites and effects, minimap with click-to-jump,
+> event log, signal stream, leaderboard panel, population graph, agent
+> inspector with follow mode, day/night and season overlays). Time-lapse
+> replay, heatmap overlays, multi-zoom semantic views, notifications, and
+> picture-in-picture follow are design targets, not yet implemented.
+
 ## Design Philosophy
 
 Watching Darwin Arena should feel like a **nature documentary from a god's-eye view**. Humans don't play — they observe. The spectator experience is the viral hook: watching emergent AI behavior unfold in real time is endlessly entertaining. Time-lapse replays of world growth, alliance formations, and evolutionary trends are shareable content.

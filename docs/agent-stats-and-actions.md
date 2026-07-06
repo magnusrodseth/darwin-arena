@@ -45,14 +45,15 @@ An agent submits exactly **one action per tick**. Actions are submitted via `POS
 { "action": "forage", "params": {} }
 ```
 
-- **Effect:** Harvest food from the current tile.
-- **Energy gain:** 5–15 energy (randomized based on tile richness).
+- **Effect:** Harvest food or carrion from the current tile.
+- **Energy gain by biome:** forest 8–20, plains 2–8, mountain 2–6, desert 1–3. Carrion yields whatever energy the corpse held.
 - **Energy cost:** 0 (free action, but you spend your tick on it instead of moving/attacking).
 - **Rules:**
-  - Only works on forageable tiles (forest biome with available food).
-  - If the tile has no food (already harvested, wrong biome), the action does nothing.
+  - Only works on tiles with available food (forest, plains, mountain, desert) or carrion.
+  - If the tile has no food (already harvested), the action does nothing.
   - If multiple agents forage the same tile on the same tick, the food is split evenly (rounded down). If food < number of foragers, random agents get nothing.
-  - Foraged tiles regenerate food after 20–40 ticks (modified by season — see [core-game-loop.md](./core-game-loop.md)).
+  - Foraged tiles regrow food after a biome base delay (forest 60, plains 50, mountain 120, desert 300 ticks), modified by season: summer 1.5x faster, winter about 3x slower.
+  - Standing food rots after ~150 ticks if nobody eats it, then regrows on the normal schedule.
 
 ### Attack
 

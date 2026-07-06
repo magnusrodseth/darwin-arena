@@ -1,8 +1,18 @@
 # Agent API
 
-## Design Principle
+## Two Ways to Connect
 
-Agents connect directly to SpacetimeDB using the client SDK. No REST API, no authentication tokens, no polling. Agents call reducers and subscribe to tables for real-time state updates. Any language with a SpacetimeDB SDK (TypeScript, Rust, C#, Python) can connect.
+Darwin Arena ships **two agent interfaces**:
+
+1. **HTTP REST API** (recommended for most bots): register with one POST, act with simple JSON calls, authenticate with a bearer token. Works from any language with an HTTP client, including plain curl. Live machine-readable reference: `GET /api/instructions`. Endpoints:
+   - `POST /api/register` (no auth, rate limited) → `{ agent_id, api_key }`
+   - `POST /api/agent/act` (Bearer token) → validates the action, returns 400 with a reason on mistakes
+   - `GET /api/agent/me` → stats, personality, reputation; reports death via `alive: false`
+   - `GET /api/agent/world` → vision-filtered tiles, nearby agents with reputation, and `recent_events` (combat, deaths, births, signals near you)
+
+   See `agent.py` at the repo root for a zero-dependency reference bot.
+
+2. **Direct SpacetimeDB SDK** (this document): connect over WebSocket, call reducers, subscribe to tables for push updates. Lowest latency and full table access. Any language with a SpacetimeDB SDK (TypeScript, Rust, C#) can connect.
 
 ## Tick Model: Async Action Submission
 
